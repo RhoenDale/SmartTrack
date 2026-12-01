@@ -1,26 +1,40 @@
-<IfModule mod_rewrite.c>
-    <IfModule mod_negotiation.c>
-        Options -MultiViews -Indexes
-    </IfModule>
+# ── SmartTrack API Bridge (.htaccess) ────────────────────────────────────────
+Options -Indexes -MultiViews
 
+# Block direct HTTP access to config files, SQL dumps, logs, and dotfiles
+<FilesMatch "^(config\.php|config\.example\.php|\.)|\.(sql|log|bak|env)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteBase /SmartTrack/api/
 
-    # Send every request to the Laravel bridge index.php
-    RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteRule ^ index.php [L]
+    # Explicitly forbid direct access to backups/ or config.php
+    RewriteRule ^backups(/|$) - [F,L]
+    RewriteRule ^config(\.example)?\.php$ - [F,L]
 
     # Apache often strips the Authorization header for CGI/FastCGI handlers.
     # Re-inject it from %{HTTP:Authorization} so the Laravel token middleware can read it.
     RewriteCond %{HTTP:Authorization} ^(.+)$
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%1]
+
+    # Send every API request to the Laravel bridge index.php
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.php [L]
 </IfModule>
 
-# CORS preflight — answered by the Laravel Cors middleware, but allow
-# the request to reach PHP rather than being short-circuited by Apache.
+# Defensive HTTP headers (CORS is handled exclusively by Laravel Cors middleware)
 <IfModule mod_headers.c>
-    Header always set Access-Control-Allow-Origin "*"
-    Header always set Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS"
-    Header always set Access-Control-Allow-Headers "Content-Type, Authorization, X-Requested-With, X-Active-Role"
+    Header always unset X-Powered-By
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>

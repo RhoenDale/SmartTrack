@@ -394,10 +394,32 @@ export const transactionsApi = {
   adjustment: (data: { product_id: string; qty: number; reason: string; adjust_type: 'damage' | 'correction' }) =>
     post<{ transaction: import('./data').Transaction; product: import('./data').Product }>(
       '/transactions/adjustment', data),
-  exportCsv: () => {
+  exportCsv: async () => {
     const token = tokenStore.get();
-    const url   = `${API_BASE}/transactions/export${token ? `?token=${token}` : ''}`;
-    window.open(url, '_blank');
+    const activeRole = activeRoleStore.get();
+    const res = await fetch(`${API_BASE}/transactions/export`, {
+      credentials: 'include',
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(activeRole ? { 'X-Active-Role': activeRole } : {}),
+      },
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+      throw new Error(err.error || 'Failed to export transactions CSV');
+    }
+    const blob = await res.blob();
+    const disposition = res.headers.get('Content-Disposition') || '';
+    const match = disposition.match(/filename="?([^"]+)"?/i);
+    const filename = match?.[1] || `transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+    const objectUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objectUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(objectUrl);
   },
 };
 
@@ -611,13 +633,35 @@ export const financialApi = {
   peekBreakdown: (dateFrom = '', dateTo = '') => peekGet<{ category: string; revenue: number; units: number; share: number }[]>(`/financial/breakdown${finRangeQs(dateFrom, dateTo)}`),
   staff:         (dateFrom = '', dateTo = '') => cachedGet<{ staff: string; transactions: number; revenue: number; unitsSold: number }[]>(`/financial/staff${finRangeQs(dateFrom, dateTo)}`),
   peekStaff:     (dateFrom = '', dateTo = '') => peekGet<{ staff: string; transactions: number; revenue: number; unitsSold: number }[]>(`/financial/staff${finRangeQs(dateFrom, dateTo)}`),
-  exportCsv: (type = 'all', dateFrom = '', dateTo = '') => {
+  exportCsv: async (type = 'all', dateFrom = '', dateTo = '') => {
     const p = new URLSearchParams({ type });
     if (dateFrom) p.set('date_from', dateFrom);
     if (dateTo)   p.set('date_to',   dateTo);
     const token = tokenStore.get();
-    if (token)   p.set('token', token);
-    window.open(`${API_BASE}/financial/export?${p}`, '_blank');
+    const activeRole = activeRoleStore.get();
+    const res = await fetch(`${API_BASE}/financial/export?${p}`, {
+      credentials: 'include',
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(activeRole ? { 'X-Active-Role': activeRole } : {}),
+      },
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+      throw new Error(err.error || 'Failed to export financial CSV');
+    }
+    const blob = await res.blob();
+    const disposition = res.headers.get('Content-Disposition') || '';
+    const match = disposition.match(/filename="?([^"]+)"?/i);
+    const filename = match?.[1] || `financial-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+    const objectUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objectUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(objectUrl);
   },
   income:     (dateFrom = '', dateTo = '') => cachedGet<FinancialIncomeResponse>(`/financial/income${finRangeQs(dateFrom, dateTo)}`),
   peekIncome: (dateFrom = '', dateTo = '') => peekGet<FinancialIncomeResponse>(`/financial/income${finRangeQs(dateFrom, dateTo)}`),

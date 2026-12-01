@@ -228,7 +228,8 @@ class ProductController extends Controller
             ]);
         } catch (\Throwable $e) {
             DB::rollBack();
-            return $this->json(['error' => 'Import failed: ' . $e->getMessage()], 500);
+            error_log('SmartTrack product import error: ' . $e->getMessage());
+            return $this->json(['error' => 'Product import failed. Please verify the file format and try again.'], 500);
         }
     }
 

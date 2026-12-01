@@ -3688,7 +3688,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
             </button>
           )}
 
-          {isAdmin && (
+          {hasUserRole(user, "admin/owner") && (
             <button
               type="button"
               onClick={() => { setShowDatabaseModal(true); setShowTrackHubSettings(false); }}

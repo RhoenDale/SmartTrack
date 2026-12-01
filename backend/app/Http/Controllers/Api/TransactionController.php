@@ -62,9 +62,16 @@ class TransactionController extends Controller
             foreach ($rows as $r) {
                 $r = (array)$r;
                 fputcsv($out, [
-                    $r['id'], $r['type'], $r['product_name'], $r['product_id'],
-                    $r['qty'], $r['amount'], $r['staff'], $r['status'],
-                    $r['transacted_at'], $r['note'] ?? '',
+                    InventoryService::sanitizeCsvCell($r['id']),
+                    InventoryService::sanitizeCsvCell($r['type']),
+                    InventoryService::sanitizeCsvCell($r['product_name']),
+                    InventoryService::sanitizeCsvCell($r['product_id']),
+                    $r['qty'],
+                    $r['amount'],
+                    InventoryService::sanitizeCsvCell($r['staff']),
+                    InventoryService::sanitizeCsvCell($r['status']),
+                    InventoryService::sanitizeCsvCell($r['transacted_at']),
+                    InventoryService::sanitizeCsvCell($r['note'] ?? ''),
                 ]);
             }
             fclose($out);
@@ -193,9 +200,16 @@ class TransactionController extends Controller
                 'transaction' => $txArr,
                 'product' => InventoryService::enrichProduct((array)$productRow),
             ], 201);
-        } catch (\Throwable $e) {
+        } catch (\DomainException|\InvalidArgumentException $e) {
             DB::rollBack();
             return $this->json(['error' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            if (str_starts_with($e->getMessage(), 'Insufficient stock.')) {
+                return $this->json(['error' => $e->getMessage()], 422);
+            }
+            error_log('SmartTrack sale error: ' . $e->getMessage());
+            return $this->json(['error' => 'Unable to complete the sale transaction.'], 500);
         }
     }
 
@@ -319,9 +333,16 @@ class TransactionController extends Controller
                 $payload['product'] = $updatedProducts[$txList[0]['productId']] ?? null;
             }
             return $this->json($payload, 201);
-        } catch (\Throwable $e) {
+        } catch (\DomainException|\InvalidArgumentException $e) {
             DB::rollBack();
             return $this->json(['error' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            if (str_starts_with($e->getMessage(), 'Insufficient stock.')) {
+                return $this->json(['error' => $e->getMessage()], 422);
+            }
+            error_log('SmartTrack sale error: ' . $e->getMessage());
+            return $this->json(['error' => 'Unable to complete the sale transaction.'], 500);
         }
     }
 
@@ -374,9 +395,16 @@ class TransactionController extends Controller
                 'transaction' => InventoryService::formatTransaction((array)$tx),
                 'product' => InventoryService::enrichProduct((array)$productRow),
             ], 201);
-        } catch (\Throwable $e) {
+        } catch (\DomainException|\InvalidArgumentException $e) {
             DB::rollBack();
             return $this->json(['error' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            if (str_starts_with($e->getMessage(), 'Insufficient stock.')) {
+                return $this->json(['error' => $e->getMessage()], 422);
+            }
+            error_log('SmartTrack sale error: ' . $e->getMessage());
+            return $this->json(['error' => 'Unable to complete the sale transaction.'], 500);
         }
     }
 }

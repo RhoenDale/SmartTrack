@@ -36,7 +36,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/health', [HealthController::class, 'index']);
 
 // Auth
-Route::post('/auth/login', [AuthController::class, 'login']);
+Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 Route::post('/auth/logout', [AuthController::class, 'logout'])->middleware('auth.token');
 Route::get('/auth/me', [AuthController::class, 'me'])->middleware('auth.token');
 
@@ -173,8 +173,8 @@ Route::middleware('auth.token')->group(function () {
     Route::delete('/purchase-orders/{id}', [PurchaseOrderController::class, 'destroy'])->whereNumber('id');
 });
 
-// Backup
-Route::middleware('auth.token')->group(function () {
+// Backup (Owner-only + strict rate limit)
+Route::middleware(['auth.token', 'throttle:backup'])->group(function () {
     Route::get('/backup/status', [BackupController::class, 'status']);
     Route::get('/backup/export', [BackupController::class, 'export']);
     Route::post('/backup/create', [BackupController::class, 'create']);

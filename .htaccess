@@ -1,9 +1,57 @@
+# ── SmartTrack Root Apache Security & Routing Configuration ──────────────────
+Options -Indexes -MultiViews
+
+# Security headers on all responses
+<IfModule mod_headers.c>
+    Header always unset X-Powered-By
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+</IfModule>
+
+# Block direct access to sensitive file extensions (SQL dumps, logs, backups, env, docs, configs)
+<FilesMatch "\.(sql|env|log|bak|old|orig|swp|sqlite|db|md|txt|sh|bat|command|yml|yaml|lock|toml|ini|dist|example|cjs|mjs|ts|tsx)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Block dotfiles (.git, .env, .htaccess, .DS_Store, etc.)
+<FilesMatch "^\.">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Block specific root scripts & config files
+<FilesMatch "^(router\.php|package\.json|package-lock\.json|tsconfig.*\.json|vite\.config\.ts|postcss\.config\.mjs|composer\.(json|lock))$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
 RewriteEngine On
 
-# Allow direct access to api
+# Deny direct HTTP access to internal directories (backend, legacy archive, source, git, node_modules)
+RewriteRule ^(\.git|\.github|\.vscode|backend|api_legacy_backup|src|electron|node_modules|guidelines|build|release)(/|$) - [F,L]
+
+# Allow API requests to be handled by api/.htaccess
 RewriteRule ^api/ - [L]
 
-# Redirect root or non-file/dir requests to dist/
+# Redirect root or SPA routes to dist/
 RewriteRule ^$ dist/ [L]
 
 RewriteCond %{REQUEST_URI} !^/SmartTrack/api

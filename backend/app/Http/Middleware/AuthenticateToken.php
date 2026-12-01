@@ -8,34 +8,66 @@ use Illuminate\Support\Facades\DB;
 
 class AuthenticateToken
 {
+    private static ?bool $usersHasDeletedAt = null;
+
+    public static function hashToken(string $rawToken): string
+    {
+        return hash('sha256', $rawToken);
+    }
+
+    public static function usersHasDeletedAt(): bool
+    {
+        if (self::$usersHasDeletedAt === null) {
+            try {
+                self::$usersHasDeletedAt = !empty(DB::select("SHOW COLUMNS FROM users LIKE 'deleted_at'"));
+            } catch (\Throwable $e) {
+                self::$usersHasDeletedAt = false;
+            }
+        }
+        return self::$usersHasDeletedAt;
+    }
+
+    public static function revokeAllUserTokens(string $userId, ?string $exceptTokenHash = null): void
+    {
+        try {
+            if ($exceptTokenHash !== null && $exceptTokenHash !== '') {
+                DB::delete('DELETE FROM auth_tokens WHERE user_id = ? AND token <> ?', [$userId, $exceptTokenHash]);
+            } else {
+                DB::delete('DELETE FROM auth_tokens WHERE user_id = ?', [$userId]);
+            }
+        } catch (\Throwable $e) {
+            error_log('SmartTrack token revocation failed: ' . $e->getMessage());
+        }
+    }
+
     public function handle(Request $request, Closure $next): mixed
     {
-        // 1. Bearer token from Authorization header
+        // Only accept Bearer tokens via Authorization header (never via URL query string)
         $token = null;
         $authHeader = $request->header('Authorization', '');
-        if (preg_match('/^Bearer\s+(.+)$/i', trim($authHeader), $m)) {
+        if (preg_match('/^Bearer\s+([A-Za-z0-9._\-]{16,256})$/i', trim($authHeader), $m)) {
             $token = $m[1];
-        }
-
-        // 2. Query-param fallback (?token=...) for CSV export links
-        if ($token === null && $request->query('token')) {
-            $token = trim($request->query('token'));
         }
 
         if ($token === null) {
             return response()->json(['error' => 'Unauthenticated. Please log in.'], 401);
         }
 
+        $tokenHash = self::hashToken($token);
+        $hasDeletedAt = self::usersHasDeletedAt();
+        $deletedSelect = $hasDeletedAt ? ', u.deleted_at' : '';
+
         try {
             $row = DB::selectOne(
-                'SELECT u.id, u.name, u.role, u.email, u.position, u.initials, u.status
+                "SELECT u.id, u.name, u.role, u.email, u.position, u.initials, u.status, u.password{$deletedSelect}
                  FROM auth_tokens t
                  JOIN users u ON u.id = t.user_id
                  WHERE t.token = ? AND t.expires_at > NOW()
-                 LIMIT 1',
-                [$token]
+                 LIMIT 1",
+                [$tokenHash]
             );
         } catch (\Throwable $e) {
+            error_log('SmartTrack authentication DB error: ' . $e->getMessage());
             return response()->json(['error' => 'Database error during authentication.'], 500);
         }
 
@@ -43,7 +75,20 @@ class AuthenticateToken
             return response()->json(['error' => 'Unauthenticated. Please log in.'], 401);
         }
 
+        // Immediately reject & purge tokens belonging to deactivated, soft-deleted, or password-reset accounts
+        $isSoftDeleted = $hasDeletedAt && !empty($row->deleted_at);
+        $hasEmptyPassword = trim((string)($row->password ?? '')) === '';
+        if ($row->status !== 'active' || $isSoftDeleted || $hasEmptyPassword) {
+            try {
+                DB::delete('DELETE FROM auth_tokens WHERE token = ?', [$tokenHash]);
+            } catch (\Throwable $e) {
+                // ignore cleanup failure
+            }
+            return response()->json(['error' => 'Unauthenticated. Please log in.'], 401);
+        }
+
         $user = (array) $row;
+        unset($user['password'], $user['deleted_at']);
 
         // Attach roles
         $user = $this->attachUserRoles($request, $user);
@@ -53,6 +98,7 @@ class AuthenticateToken
 
         $request->attributes->set('auth_user', $user);
         $request->attributes->set('auth_token', $token);
+        $request->attributes->set('auth_token_hash', $tokenHash);
 
         return $next($request);
     }

@@ -428,14 +428,14 @@ class FinancialController extends Controller
             foreach ($rows as $r) {
                 $dt = $r->transacted_at ? date('Y-m-d H:i:s', strtotime($r->transacted_at)) : '';
                 fputcsv($out, [
-                    $r->id,
-                    $r->type,
-                    $r->product_name,
+                    InventoryService::sanitizeCsvCell($r->id),
+                    InventoryService::sanitizeCsvCell($r->type),
+                    InventoryService::sanitizeCsvCell($r->product_name),
                     (int)$r->qty,
                     number_format((float)$r->amount, 2, '.', ''),
-                    $r->staff_name,
-                    $r->note ?? '',
-                    $r->status,
+                    InventoryService::sanitizeCsvCell($r->staff_name),
+                    InventoryService::sanitizeCsvCell($r->note ?? ''),
+                    InventoryService::sanitizeCsvCell($r->status),
                     $dt,
                 ]);
             }

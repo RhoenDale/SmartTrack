@@ -15,9 +15,10 @@ class HealthController extends Controller
         try {
             DB::getPdo()->query('SELECT 1');
         } catch (\Throwable $e) {
+            error_log('SmartTrack health check database error: ' . $e->getMessage());
             return response()->json([
                 'status' => 'degraded',
-                'database' => ['status' => 'error', 'message' => $e->getMessage()],
+                'database' => ['status' => 'error'],
                 'offline' => true,
             ], 503);
         }

@@ -14,7 +14,7 @@ class UserController extends Controller
 
     private function softDeleteEnabled(): bool
     {
-        return !empty(DB::select("SHOW COLUMNS FROM users LIKE 'deleted_at'"));
+        return AuthenticateToken::usersHasDeletedAt();
     }
 
     private function userRolesEnabled(): bool
@@ -80,17 +80,23 @@ class UserController extends Controller
             $this->requireRole($request, ['admin/owner', 'admin']);
             $authUser = $this->user($request);
         }
-        $target = DB::selectOne('SELECT id, role FROM users WHERE id = ?', [$id]);
+        $notDeleted = $this->softDeleteEnabled() ? ' AND deleted_at IS NULL' : '';
+        $target = DB::selectOne("SELECT id, role FROM users WHERE id = ?{$notDeleted}", [$id]);
         if (!$target) return $this->json(['error' => 'User not found.'], 404);
         if (!$isSelf && !AuthenticateToken::userHasRole($authUser, 'admin/owner') && !$this->adminCanManageUser($authUser, $id, $target->role)) {
             return $this->json(['error' => 'Admins can only change passwords for cashiers and inventory managers.'], 403);
         }
         $data = $this->body($request);
         $this->requireFields($data, ['password']);
-        if (!is_string($data['password']) || strlen($data['password']) < 6) {
-            return $this->json(['error' => 'Password must be at least 6 characters.'], 422);
+        if (!is_string($data['password']) || strlen(trim($data['password'])) < 6 || strlen($data['password']) > 128) {
+            return $this->json(['error' => 'Password must be between 6 and 128 characters.'], 422);
         }
         DB::update('UPDATE users SET password = ?, updated_at = NOW() WHERE id = ?', [password_hash($data['password'], PASSWORD_BCRYPT), $id]);
+
+        // Revoke other active sessions when password changes (all sessions if changed by an admin)
+        $keepTokenHash = $isSelf ? $request->attributes->get('auth_token_hash') : null;
+        AuthenticateToken::revokeAllUserTokens($id, $keepTokenHash);
+
         return $this->json(['message' => 'Password updated.']);
     }
 
@@ -99,12 +105,14 @@ class UserController extends Controller
     {
         $authUser = $this->requireRole($request, ['admin/owner', 'admin']);
         if ($authUser['id'] === $id) return $this->json(['error' => 'Use the change-password form to update your own password.'], 403);
-        $tu = DB::selectOne('SELECT role FROM users WHERE id = ?', [$id]);
+        $notDeleted = $this->softDeleteEnabled() ? ' AND deleted_at IS NULL' : '';
+        $tu = DB::selectOne("SELECT role FROM users WHERE id = ?{$notDeleted}", [$id]);
         if (!$tu) return $this->json(['error' => 'User not found.'], 404);
         if (!AuthenticateToken::userHasRole($authUser, 'admin/owner') && !$this->adminCanManageUser($authUser, $id, $tu->role)) {
             return $this->json(['error' => 'Admins can only reset passwords for cashiers and inventory managers.'], 403);
         }
         DB::update('UPDATE users SET password = "", updated_at = NOW() WHERE id = ?', [$id]);
+        AuthenticateToken::revokeAllUserTokens($id);
         return $this->json(['message' => 'Password has been reset. User must set a new password.']);
     }
 
@@ -120,6 +128,7 @@ class UserController extends Controller
             return $this->json(['error' => 'Admins can only restore cashiers and inventory managers.'], 403);
         }
         DB::update("UPDATE users SET deleted_at = NULL, deleted_by = NULL, delete_note = NULL, status = 'inactive', updated_at = NOW() WHERE id = ?", [$id]);
+        AuthenticateToken::revokeAllUserTokens($id);
         return $this->json(['message' => 'User restored. Status is inactive — activate when ready.']);
     }
 
@@ -130,6 +139,7 @@ class UserController extends Controller
         if (!$this->softDeleteEnabled()) return $this->json(['error' => 'Recycle bin migration not applied yet.'], 500);
         $exists = DB::selectOne('SELECT id FROM users WHERE id = ? AND deleted_at IS NOT NULL', [$id]);
         if (!$exists) return $this->json(['error' => 'User not found in recycle bin.'], 404);
+        AuthenticateToken::revokeAllUserTokens($id);
         DB::delete('DELETE FROM users WHERE id = ?', [$id]);
         return $this->json(['message' => 'User permanently deleted.']);
     }
@@ -217,9 +227,13 @@ class UserController extends Controller
     /* ── GET /users/{id} ──────────────────────────────────────────────────── */
     public function show(Request $request, string $id)
     {
-        $this->requireRole($request, ['admin/owner', 'admin']);
-        $u = DB::selectOne('SELECT id, name, role, email, position, initials, status, last_login, created_at FROM users WHERE id = ?', [$id]);
+        $authUser = $this->requireRole($request, ['admin/owner', 'admin']);
+        $notDeleted = $this->softDeleteEnabled() ? ' AND deleted_at IS NULL' : '';
+        $u = DB::selectOne("SELECT id, name, role, email, position, initials, status, last_login, created_at FROM users WHERE id = ?{$notDeleted}", [$id]);
         if (!$u) return $this->json(['error' => 'User not found.'], 404);
+        if ($authUser['id'] !== $id && !AuthenticateToken::userHasRole($authUser, 'admin/owner') && !$this->adminCanManageUser($authUser, $id, $u->role)) {
+            return $this->json(['error' => 'Forbidden. Insufficient permissions.'], 403);
+        }
         return $this->json(InventoryService::formatUser((array)$u));
     }
 
@@ -228,12 +242,13 @@ class UserController extends Controller
     {
         $authUser = $this->user($request);
         $isSelf = $authUser && $authUser['id'] === $id;
-        $isAdmin = AuthenticateToken::userHasRole($authUser, ['admin/owner', 'admin']);
+        $isAdmin = $authUser && AuthenticateToken::userHasRole($authUser, ['admin/owner', 'admin']);
         if (!$isSelf && !$isAdmin) {
             return $this->json(['error' => 'Forbidden: insufficient permissions.'], 403);
         }
 
-        $current = DB::selectOne('SELECT id, role FROM users WHERE id = ?', [$id]);
+        $notDeleted = $this->softDeleteEnabled() ? ' AND deleted_at IS NULL' : '';
+        $current = DB::selectOne("SELECT id, role, status FROM users WHERE id = ?{$notDeleted}", [$id]);
         if (!$current) return $this->json(['error' => 'User not found.'], 404);
         if ($isAdmin && !$isSelf && !AuthenticateToken::userHasRole($authUser, 'admin/owner') && !$this->adminCanManageUser($authUser, $id, $current->role)) {
             return $this->json(['error' => 'Admins can only manage cashiers and inventory managers.'], 403);
@@ -242,23 +257,26 @@ class UserController extends Controller
         $data = $this->body($request);
         if ($isSelf) {
             $this->requireFields($data, ['name', 'email']);
-            if (!is_string($data['name']) || strlen($data['name']) > 120) {
-                return $this->json(['error' => 'Name must be 120 characters or less.'], 422);
+            if (!is_string($data['name']) || trim($data['name']) === '' || strlen($data['name']) > 120) {
+                return $this->json(['error' => 'Name must be between 1 and 120 characters.'], 422);
             }
-            if (!is_string($data['email']) || !filter_var(trim($data['email']), FILTER_VALIDATE_EMAIL)) {
+            if (!is_string($data['email']) || strlen(trim($data['email'])) > 120 || !filter_var(trim($data['email']), FILTER_VALIDATE_EMAIL)) {
                 return $this->json(['error' => 'Enter a valid email address.'], 422);
             }
             $initials = InventoryService::makeInitials($data['name']);
-            DB::update('UPDATE users SET name=?, email=?, initials=?, updated_at=NOW() WHERE id = ?', [$data['name'], strtolower(trim($data['email'])), $initials, $id]);
+            DB::update('UPDATE users SET name=?, email=?, initials=?, updated_at=NOW() WHERE id = ?', [trim($data['name']), strtolower(trim($data['email'])), $initials, $id]);
         } else {
             $this->requireFields($data, ['name', 'email', 'status']);
-            if (!is_string($data['name']) || strlen($data['name']) > 120) return $this->json(['error' => 'Name must be 120 characters or less.'], 422);
-            if (!is_string($data['email']) || !filter_var(trim($data['email']), FILTER_VALIDATE_EMAIL)) {
+            if (!is_string($data['name']) || trim($data['name']) === '' || strlen($data['name']) > 120) {
+                return $this->json(['error' => 'Name must be between 1 and 120 characters.'], 422);
+            }
+            if (!is_string($data['email']) || strlen(trim($data['email'])) > 120 || !filter_var(trim($data['email']), FILTER_VALIDATE_EMAIL)) {
                 return $this->json(['error' => 'Enter a valid email address.'], 422);
             }
             if (!in_array($data['status'], ['active', 'inactive'], true)) {
                 return $this->json(['error' => 'Status must be active or inactive.'], 422);
             }
+            $position = is_string($data['position'] ?? '') ? mb_substr(trim((string)($data['position'] ?? '')), 0, 80) : '';
             $assignedRoles = null;
             if (array_key_exists('roles', $data) || array_key_exists('role', $data)) {
                 if (!$this->userRolesEnabled()) {
@@ -281,8 +299,10 @@ class UserController extends Controller
             DB::beginTransaction();
             try {
                 $newRole = $assignedRoles !== null ? $assignedRoles[0] : $current->role;
-                DB::update('UPDATE users SET name=?, role=?, email=?, status=?, initials=?, position=?, updated_at=NOW() WHERE id = ?',
-                    [$data['name'], $newRole, strtolower(trim($data['email'])), $data['status'], $initials, $data['position'] ?? '', $id]);
+                DB::update(
+                    'UPDATE users SET name=?, role=?, email=?, status=?, initials=?, position=?, updated_at=NOW() WHERE id = ?',
+                    [trim($data['name']), $newRole, strtolower(trim($data['email'])), $data['status'], $initials, $position, $id]
+                );
                 if ($assignedRoles !== null) {
                     $this->replaceUserRoles($id, $assignedRoles);
                 }
@@ -290,6 +310,11 @@ class UserController extends Controller
             } catch (\Throwable $e) {
                 DB::rollBack();
                 throw $e;
+            }
+
+            // Immediately revoke active tokens if deactivated or if roles changed
+            if ($data['status'] === 'inactive' || $assignedRoles !== null) {
+                AuthenticateToken::revokeAllUserTokens($id);
             }
         }
 
@@ -309,8 +334,12 @@ class UserController extends Controller
         if (!AuthenticateToken::userHasRole($authUser, 'admin/owner') && !$this->adminCanManageUser($authUser, $id, $target->role)) {
             return $this->json(['error' => 'Admins can only delete cashiers and inventory managers.'], 403);
         }
+
+        AuthenticateToken::revokeAllUserTokens($id);
+
         if ($this->softDeleteEnabled()) {
-            $note = $this->body($request)['note'] ?? null;
+            $rawNote = $this->body($request)['note'] ?? null;
+            $note = is_string($rawNote) ? mb_substr(trim($rawNote), 0, 255) : null;
             DB::update("UPDATE users SET deleted_at = NOW(), deleted_by = ?, delete_note = ?, status = 'inactive', updated_at = NOW() WHERE id = ?", [$authUser['id'], $note, $id]);
             return $this->json(['message' => 'User moved to recycle bin.']);
         }
@@ -336,12 +365,18 @@ class UserController extends Controller
         }
         $data = $this->body($request);
         $this->requireFields($data, ['name', 'email', 'password']);
-        if (!is_string($data['name']) || strlen($data['name']) > 120) {
-            return $this->json(['error' => 'Name must be 120 characters or less.'], 422);
+        if (!is_string($data['name']) || trim($data['name']) === '' || strlen($data['name']) > 120) {
+            return $this->json(['error' => 'Name must be between 1 and 120 characters.'], 422);
         }
-        if (!is_string($data['email']) || !filter_var(trim($data['email']), FILTER_VALIDATE_EMAIL)) {
+        if (!is_string($data['email']) || strlen(trim($data['email'])) > 120 || !filter_var(trim($data['email']), FILTER_VALIDATE_EMAIL)) {
             return $this->json(['error' => 'Enter a valid email address.'], 422);
         }
+        $status = $data['status'] ?? 'active';
+        if (!in_array($status, ['active', 'inactive'], true)) {
+            return $this->json(['error' => 'Status must be active or inactive.'], 422);
+        }
+        $position = is_string($data['position'] ?? '') ? mb_substr(trim((string)($data['position'] ?? '')), 0, 80) : '';
+
         $allowedRoles = AuthenticateToken::userHasRole($authUser, 'admin/owner')
             ? ['admin', 'inventory_manager', 'cashier']
             : ['inventory_manager', 'cashier'];
@@ -351,8 +386,8 @@ class UserController extends Controller
                 return $this->json(['error' => 'A selected role does not exist in the roles table. Apply api/migrations/create_roles_table.sql.'], 503);
             }
         }
-        if (!is_string($data['password']) || strlen($data['password']) < 6) {
-            return $this->json(['error' => 'Password must be at least 6 characters.'], 422);
+        if (!is_string($data['password']) || strlen(trim($data['password'])) < 6 || strlen($data['password']) > 128) {
+            return $this->json(['error' => 'Password must be between 6 and 128 characters.'], 422);
         }
 
         $check = DB::selectOne('SELECT id FROM users WHERE email = ?', [strtolower(trim($data['email']))]);
@@ -364,10 +399,19 @@ class UserController extends Controller
 
         DB::beginTransaction();
         try {
-            DB::insert('INSERT INTO users (id, name, role, email, password, position, initials, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                [$newId, $data['name'], $assignedRoles[0], strtolower(trim($data['email'])),
-                 password_hash($data['password'], PASSWORD_BCRYPT),
-                 $data['position'] ?? '', InventoryService::makeInitials($data['name']), $data['status'] ?? 'active']);
+            DB::insert(
+                'INSERT INTO users (id, name, role, email, password, position, initials, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                [
+                    $newId,
+                    trim($data['name']),
+                    $assignedRoles[0],
+                    strtolower(trim($data['email'])),
+                    password_hash($data['password'], PASSWORD_BCRYPT),
+                    $position,
+                    InventoryService::makeInitials($data['name']),
+                    $status,
+                ]
+            );
             $this->replaceUserRoles($newId, $assignedRoles);
             DB::commit();
         } catch (\Throwable $e) {

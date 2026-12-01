@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\AuthenticateToken;
-use App\Services\InventoryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -15,14 +14,20 @@ class AuthController extends Controller
         $data = $this->validateBody($request);
         $this->requireFields($data, ['email', 'password']);
 
+        if (!is_string($data['email']) || !is_string($data['password']) || strlen($data['password']) > 128) {
+            return response()->json(['error' => 'Invalid email or password.'], 401);
+        }
+
         $email = strtolower(trim($data['email']));
+        $deletedPredicate = AuthenticateToken::usersHasDeletedAt() ? ' AND deleted_at IS NULL' : '';
+
         $user = DB::selectOne(
-            'SELECT id, name, role, email, password, position, initials, status
-             FROM users WHERE email = ? LIMIT 1',
+            "SELECT id, name, role, email, password, position, initials, status
+             FROM users WHERE email = ?{$deletedPredicate} LIMIT 1",
             [$email]
         );
 
-        if (!$user) {
+        if (!$user || trim((string)$user->password) === '') {
             return response()->json(['error' => 'Invalid email or password.'], 401);
         }
 
@@ -54,30 +59,16 @@ class AuthController extends Controller
 
     public function logout(Request $request)
     {
-        // Persist actor for activity log
-        $user = $request->attributes->get('auth_user');
-        if (!$user) {
-            // Try resolving via token even when middleware didn't run (open route)
-            $token = $this->bearerToken($request);
-            if ($token) {
-                $row = DB::selectOne(
-                    'SELECT u.id, u.name, u.role, u.email, u.position, u.initials, u.status
-                     FROM auth_tokens t JOIN users u ON u.id = t.user_id
-                     WHERE t.token = ? LIMIT 1',
-                    [$token]
-                );
-                if ($row) {
-                    $u = AuthenticateToken::attachUserRoles($request, (array)$row);
-                    if (!($u instanceof \Illuminate\Http\JsonResponse)) {
-                        $request->attributes->set('auth_user', $u);
-                    }
-                }
+        $tokenHash = $request->attributes->get('auth_token_hash');
+        if (!$tokenHash) {
+            $bearer = $this->bearerToken($request);
+            if ($bearer !== null) {
+                $tokenHash = AuthenticateToken::hashToken($bearer);
             }
         }
 
-        $bearer = $this->bearerToken($request);
-        if ($bearer !== null) {
-            DB::delete('DELETE FROM auth_tokens WHERE token = ?', [$bearer]);
+        if ($tokenHash !== null && $tokenHash !== '') {
+            DB::delete('DELETE FROM auth_tokens WHERE token = ?', [$tokenHash]);
         }
 
         return response()->json(['message' => 'Logged out.']);
@@ -96,10 +87,15 @@ class AuthController extends Controller
 
     private function createToken(string $userId): string
     {
-        $token = bin2hex(random_bytes(32));
-        $expiry = date('Y-m-d H:i:s', time() + (int) config('session.lifetime', 1440) * 60);
+        $rawToken = bin2hex(random_bytes(32)); // 256-bit cryptographically secure random token
+        $tokenHash = AuthenticateToken::hashToken($rawToken);
+        $lifetimeSeconds = max(300, min((int) config('session.lifetime', 1440) * 60, 86400));
+        $expiry = date('Y-m-d H:i:s', time() + $lifetimeSeconds);
 
-        // Keep at most 5 active sessions
+        // Prune expired tokens globally
+        DB::delete('DELETE FROM auth_tokens WHERE expires_at <= NOW()');
+
+        // Keep at most 5 active sessions per user
         DB::delete(
             'DELETE FROM auth_tokens WHERE user_id = ? AND id NOT IN (
                  SELECT id FROM (
@@ -112,20 +108,19 @@ class AuthController extends Controller
         DB::insert(
             'INSERT INTO auth_tokens (user_id, token, created_at, expires_at)
              VALUES (?, ?, NOW(), ?)',
-            [$userId, $token, $expiry]
+            [$userId, $tokenHash, $expiry]
         );
 
-        return $token;
+        return $rawToken;
     }
 
     private function bearerToken(Request $request): ?string
     {
         $header = $request->header('Authorization', '');
-        if (preg_match('/^Bearer\s+(.+)$/i', trim($header), $m)) {
+        if (preg_match('/^Bearer\s+([A-Za-z0-9._\-]{16,256})$/i', trim($header), $m)) {
             return $m[1];
         }
-        $qt = trim((string)$request->query('token', ''));
-        return $qt !== '' ? $qt : null;
+        return null;
     }
 
     private function validateBody(Request $request): array

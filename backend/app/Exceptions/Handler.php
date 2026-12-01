@@ -25,6 +25,11 @@ class Handler extends ExceptionHandler
 
     public function render($request, Throwable $e): \Illuminate\Http\Response|\Illuminate\Http\JsonResponse|\Symfony\Component\HttpFoundation\Response
     {
+        // Preserve explicit JSON abort(...) responses (requireRole 403, requireFields 422, rate limiter 429, etc.)
+        if ($e instanceof \Illuminate\Http\Exceptions\HttpResponseException) {
+            return $e->getResponse();
+        }
+
         // Always return JSON for API routes or JSON requests
         if ($request->is('api/*') || $request->expectsJson() || $request->header('Accept') === 'application/json') {
             return $this->renderJson($e);
@@ -35,6 +40,12 @@ class Handler extends ExceptionHandler
 
     private function renderJson(Throwable $e): \Illuminate\Http\JsonResponse
     {
+        if ($e instanceof \Illuminate\Http\Exceptions\ThrottleRequestsException) {
+            return response()->json([
+                'error' => 'Too many requests. Please slow down and try again shortly.',
+            ], 429, $e->getHeaders());
+        }
+
         if ($e instanceof ValidationException) {
             return response()->json([
                 'error' => 'Validation failed.',

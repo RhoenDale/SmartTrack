@@ -10,22 +10,44 @@ use Illuminate\Support\Facades\Route;
 
 class RouteServiceProvider extends ServiceProvider
 {
-    /**
-     * The path to your application's "home" route.
-     *
-     * Typically, users are redirected here after authentication.
-     *
-     * @var string
-     */
     public const HOME = '/home';
 
-    /**
-     * Define your route model bindings, pattern filters, and other route configuration.
-     */
     public function boot(): void
     {
         RateLimiter::for('api', function (Request $request) {
-            return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
+            $actor = $request->attributes->get('auth_user');
+            $key = is_array($actor) && !empty($actor['id'])
+                ? 'user:' . $actor['id']
+                : 'ip:' . $request->ip();
+            return Limit::perMinute(120)->by($key);
+        });
+
+        RateLimiter::for('login', function (Request $request) {
+            $payload = json_decode((string)$request->getContent(), true);
+            $email = is_array($payload) && is_string($payload['email'] ?? null)
+                ? strtolower(trim($payload['email']))
+                : '';
+
+            return [
+                Limit::perMinute(5)->by('login-acct:' . $email . '|' . $request->ip())->response(function () {
+                    return response()->json([
+                        'error' => 'Too many login attempts. Please wait a minute and try again.',
+                    ], 429);
+                }),
+                Limit::perMinute(20)->by('login-ip:' . $request->ip())->response(function () {
+                    return response()->json([
+                        'error' => 'Too many login attempts from this network. Please try again later.',
+                    ], 429);
+                }),
+            ];
+        });
+
+        RateLimiter::for('backup', function (Request $request) {
+            $actor = $request->attributes->get('auth_user');
+            $key = is_array($actor) && !empty($actor['id'])
+                ? 'backup:' . $actor['id']
+                : 'backup-ip:' . $request->ip();
+            return Limit::perMinute(10)->by($key);
         });
 
         $this->routes(function () {

@@ -560,4 +560,17 @@ class InventoryService
         $qty = sqrt((2 * $annualDemand * $orderCost) / $holdingCost);
         return max(0, (int)round($qty));
     }
+
+    /**
+     * Neutralize spreadsheet formula injection (CSV injection) when exporting
+     * user-supplied text values to CSV files.
+     */
+    public static function sanitizeCsvCell(mixed $value): string
+    {
+        $str = (string)($value ?? '');
+        if ($str !== '' && preg_match('/^[\s]*[=+\-@\t\r]/', $str)) {
+            return "'" . $str;
+        }
+        return $str;
+    }
 }
