@@ -8,8 +8,9 @@ interface ParsedProductRow {
   name: string;
   category: string;
   supplier: string;
+  unit_cost: number | null;
   price: number;
-  sale_price: number;
+  sale_price: number | null;
   reorder: number;
   stock: number;
   expiry: string;
@@ -34,7 +35,7 @@ export function ProductImportModal({
   isOpen: boolean;
   onClose: () => void;
   onSuccess?: () => void;
-  showToast?: (msg: string, type?: "info" | "success" | "warning") => void;
+  showToast?: (msg: string, type?: "info" | "success" | "warning" | "error") => void;
 }) {
   const [activeTab, setActiveTab] = useState<"upload" | "instructions">("upload");
   const [parsedRows, setParsedRows] = useState<ParsedProductRow[]>([]);
@@ -104,20 +105,24 @@ export function ProductImportModal({
 
     const header = splitLine(lines[0]).map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ""));
 
-    // Find column indexes
-    const findIdx = (keywords: string[]) =>
-      header.findIndex(h => keywords.some(k => h.includes(k)));
+    // Find column indexes without overlapping Cost Price vs Selling Price
+    const findIdx = (keywords: string[], exclude: number[] = []) =>
+      header.findIndex((h, idx) => !exclude.includes(idx) && keywords.some(k => h.includes(k)));
 
     const barcodeIdx   = findIdx(["barcode", "upc", "sku", "code"]);
     const nameIdx      = findIdx(["name", "medicine", "product", "description", "item"]);
     const categoryIdx  = findIdx(["category", "classification", "type"]);
     const supplierIdx  = findIdx(["supplier", "vendor", "manufacturer"]);
-    const priceIdx     = findIdx(["cost", "buy", "purchase", "unitcost", "costprice"]);
-    const salePriceIdx = findIdx(["sale", "selling", "retail", "price", "saleprice", "srp"]);
+    const costIdx      = findIdx(["costprice", "unitcost", "cost", "buy", "purchase"]);
+    let sellingIdx     = findIdx(["sellingprice", "retailprice", "srp", "selling", "retail"], costIdx !== -1 ? [costIdx] : []);
+    if (sellingIdx === -1) {
+      sellingIdx       = findIdx(["price"], costIdx !== -1 ? [costIdx] : []);
+    }
+    const salePriceIdx = findIdx(["saleprice", "discountprice", "promo"], [costIdx, sellingIdx].filter(i => i !== -1));
     const stockIdx     = findIdx(["stock", "qty", "quantity", "inventory", "count"]);
     const reorderIdx   = findIdx(["reorder", "rop", "minstock", "reorderpoint", "minimum"]);
     const expiryIdx    = findIdx(["expiry", "expiration", "exp", "expdate"]);
-    const unitIdx      = findIdx(["unit", "packaging", "dosageform"]);
+    const unitIdx      = findIdx(["unit", "packaging", "dosageform"], costIdx !== -1 ? [costIdx] : []);
 
     if (nameIdx === -1) {
       setResultMsg({ text: "Could not find a 'Medicine Name' or 'Product' column in the header.", type: "error" });
@@ -130,25 +135,34 @@ export function ProductImportModal({
       const cols = splitLine(lines[i]);
       if (cols.length === 0 || cols.every(c => c === "")) continue;
 
-      const name = cols[nameIdx] ?? "";
-      const barcode = barcodeIdx !== -1 ? cols[barcodeIdx] ?? "" : "";
-      const category = categoryIdx !== -1 ? cols[categoryIdx] ?? "General" : "General";
-      const supplier = supplierIdx !== -1 ? cols[supplierIdx] ?? "Direct Supplier" : "Direct Supplier";
+      const cell = (idx: number) => (idx !== -1 ? (cols[idx] ?? "") : "");
+      const name = cell(nameIdx);
+      const barcode = cell(barcodeIdx);
+      const category = cell(categoryIdx) || "General";
+      const supplier = cell(supplierIdx) || "Direct Supplier";
 
-      const rawPrice = priceIdx !== -1 ? parseFloat(cols[priceIdx].replace(/[^0-9.]/g, "")) : 0;
-      const price = isNaN(rawPrice) ? 0 : rawPrice;
+      const rawCostStr = cell(costIdx).replace(/[^0-9.]/g, "");
+      const rawCost = rawCostStr ? parseFloat(rawCostStr) : NaN;
+      const unit_cost = !isNaN(rawCost) && rawCost >= 0 ? rawCost : null;
 
-      const rawSalePrice = salePriceIdx !== -1 ? parseFloat(cols[salePriceIdx].replace(/[^0-9.]/g, "")) : 0;
-      const salePrice = isNaN(rawSalePrice) || rawSalePrice <= 0 ? (price > 0 ? Number((price * 1.25).toFixed(2)) : 0) : rawSalePrice;
+      const rawSellStr = cell(sellingIdx).replace(/[^0-9.]/g, "");
+      const rawSell = rawSellStr ? parseFloat(rawSellStr) : NaN;
+      const price = !isNaN(rawSell) && rawSell > 0
+        ? rawSell
+        : (unit_cost !== null && unit_cost > 0 ? Number((unit_cost * 1.25).toFixed(2)) : 0);
 
-      const rawStock = stockIdx !== -1 ? parseInt(cols[stockIdx].replace(/[^0-9]/g, ""), 10) : 0;
+      const rawPromoStr = cell(salePriceIdx).replace(/[^0-9.]/g, "");
+      const rawPromo = rawPromoStr ? parseFloat(rawPromoStr) : NaN;
+      const sale_price = !isNaN(rawPromo) && rawPromo > 0 && (price <= 0 || rawPromo < price) ? rawPromo : null;
+
+      const rawStock = parseInt(cell(stockIdx).replace(/[^0-9]/g, ""), 10);
       const stock = isNaN(rawStock) ? 0 : rawStock;
 
-      const rawReorder = reorderIdx !== -1 ? parseInt(cols[reorderIdx].replace(/[^0-9]/g, ""), 10) : 20;
+      const rawReorder = parseInt(cell(reorderIdx).replace(/[^0-9]/g, ""), 10);
       const reorder = isNaN(rawReorder) ? 20 : rawReorder;
 
-      const expiry = expiryIdx !== -1 ? cols[expiryIdx] ?? "" : "";
-      const unit_label = unitIdx !== -1 ? cols[unitIdx] || "unit" : "unit";
+      const expiry = cell(expiryIdx);
+      const unit_label = cell(unitIdx) || "unit";
 
       const isValid = name.trim().length > 0;
       const validationError = !isValid ? "Missing medicine name" : undefined;
@@ -156,10 +170,11 @@ export function ProductImportModal({
       rows.push({
         barcode,
         name,
-        category: category || "General",
-        supplier: supplier || "Direct Supplier",
+        category,
+        supplier,
+        unit_cost,
         price,
-        sale_price: salePrice,
+        sale_price,
         reorder,
         stock,
         expiry,
@@ -536,8 +551,10 @@ export function ProductImportModal({
                             <td className="py-2 px-3 font-mono text-[10px] text-muted-foreground">
                               {row.barcode || <span className="italic text-muted-foreground/60">Auto-generated</span>}
                             </td>
-                            <td className="py-2 px-3 text-right font-mono text-muted-foreground">₱{row.price.toFixed(2)}</td>
-                            <td className="py-2 px-3 text-right font-mono font-semibold">₱{row.sale_price.toFixed(2)}</td>
+                            <td className="py-2 px-3 text-right font-mono text-muted-foreground">
+                              {row.unit_cost !== null ? `₱${row.unit_cost.toFixed(2)}` : "—"}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono font-semibold">₱{row.price.toFixed(2)}</td>
                             <td className="py-2 px-3 text-right font-bold">{row.stock}</td>
                             <td className="py-2 px-3 text-[10px] text-muted-foreground">{row.expiry || "1 year"}</td>
                           </tr>

@@ -227,9 +227,12 @@ function FinancialPage({ user, showToast }: { user: AuthUser; showToast?: (msg: 
   const handleRefresh = async () => {
     clearApiCache();
     setRefreshing(true);
-    await Promise.all([loadOverview(dateFrom, dateTo), loadBreakdown(dateFrom, dateTo)]);
+    await Promise.all([
+      loadOverview(dateFrom, dateTo),
+      loadBreakdown(dateFrom, dateTo),
+      loadIncome(dateFrom, dateTo),
+    ]);
     if (tab === "ledger") await loadLedger(dateFrom, dateTo, ledgerType, ledgerPage);
-    if (tab === "income") await loadIncome(dateFrom, dateTo);
     setRefreshing(false);
   };
 
@@ -1164,10 +1167,14 @@ function FinancialPage({ user, showToast }: { user: AuthUser; showToast?: (msg: 
           confirmLabel="Export"
           cancelLabel="Cancel"
           variant="info"
-          onConfirm={() => {
+          onConfirm={async () => {
             setConfirmExportCsv(false);
-            financialApi.exportCsv(tab === "ledger" ? ledgerType : "all", dateFrom, dateTo);
-            showToast?.("Financial ledger exported to CSV", "success");
+            try {
+              await financialApi.exportCsv(tab === "ledger" ? ledgerType : "all", dateFrom, dateTo);
+              showToast?.("Financial ledger exported to CSV", "success");
+            } catch (err: unknown) {
+              showToast?.(err instanceof Error ? err.message : "Failed to export financial CSV.", "error");
+            }
           }}
           onCancel={() => setConfirmExportCsv(false)}
         />

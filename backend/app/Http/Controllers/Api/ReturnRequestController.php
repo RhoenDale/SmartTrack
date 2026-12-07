@@ -17,7 +17,7 @@ class ReturnRequestController extends Controller
         $this->requireRole($request, ['inventory_manager', 'admin', 'admin/owner']);
         $rows = DB::select(
             'SELECT id, record_type, product_id, product_name, qty, sale_unit, units_per_sale,
-                    refund_amount, reason, sale_tx_id, batch_id, expiry_date,
+                    refund_amount, loss_amount, reason, sale_tx_id, batch_id, expiry_date,
                     disposition, recorded_by_name, processed_by, processed_at, created_at
              FROM product_returns
              ORDER BY created_at DESC'
@@ -263,16 +263,41 @@ class ReturnRequestController extends Controller
             }
             $request = (array)$request;
 
+            $brokenLossAmount = null;
             if ($disposition === 'restocked') {
                 $batchId = $request['batch_id'] ?: 'RET-' . $request['id'];
                 $restockQty = (int)$request['qty'];
                 InventoryService::fifoRestock((string)$request['product_id'], $restockQty, $batchId, $request['expiry_date']);
                 InventoryService::syncProductStatus((string)$request['product_id']);
+            } else {
+                // Estimate broken loss from the batch's unit_cost (or original sale batches)
+                $unitCost = null;
+                if (!empty($request['batch_id'])) {
+                    $bRow = DB::selectOne('SELECT unit_cost FROM product_batches WHERE batch_id = ? LIMIT 1', [$request['batch_id']]);
+                    if ($bRow && $bRow->unit_cost !== null) {
+                        $unitCost = (float)$bRow->unit_cost;
+                    }
+                }
+                if ($unitCost === null && !empty($request['sale_tx_id'])) {
+                    $sRow = DB::selectOne(
+                        'SELECT SUM(tb.qty * pb.unit_cost) / NULLIF(SUM(tb.qty), 0) AS avg_cost
+                         FROM transaction_batches tb
+                         JOIN product_batches pb ON pb.batch_id = tb.batch_id
+                         WHERE tb.transaction_id = ? AND pb.unit_cost IS NOT NULL',
+                        [$request['sale_tx_id']]
+                    );
+                    if ($sRow && $sRow->avg_cost !== null) {
+                        $unitCost = (float)$sRow->avg_cost;
+                    }
+                }
+                if ($unitCost !== null) {
+                    $brokenLossAmount = round($unitCost * (int)$request['qty'], 2);
+                }
             }
 
             DB::update(
-                'UPDATE product_returns SET disposition = ?, processed_by = ?, processed_at = NOW() WHERE id = ?',
-                [$disposition, $authUser['id'], $id]
+                'UPDATE product_returns SET disposition = ?, loss_amount = COALESCE(?, loss_amount), processed_by = ?, processed_at = NOW() WHERE id = ?',
+                [$disposition, $brokenLossAmount, $authUser['id'], $id]
             );
 
             DB::commit();

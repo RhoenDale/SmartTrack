@@ -138,13 +138,13 @@ async function request<T = unknown>(
 
   try {
     const res = await fetch(fullUrl, {
+      ...options,
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
         ...authHeader,
         ...options.headers,
       },
-      ...options,
     });
 
     const duration = performance.now() - startTime;
@@ -167,6 +167,9 @@ async function request<T = unknown>(
       if (res.status === 401) {
         log('Authentication failed - clearing token');
         tokenStore.clear();
+        if (!path.startsWith('/auth/login')) {
+          window.dispatchEvent(new CustomEvent('smarttrack:auth-expired'));
+        }
       }
 
       throw new Error(errorMsg);
@@ -603,7 +606,7 @@ type FinancialIncomeResponse = {
     margin: number | null; avgUnitCost: number | null;
     multiCost: boolean; hasCostData: boolean;
   }[];
-  totals: { revenue: number; totalCost: number; grossProfit: number; margin: number | null };
+  totals: { revenue: number; costedRevenue?: number; totalCost: number; grossProfit: number; margin: number | null };
 };
 
 const finRangeQs = (dateFrom = '', dateTo = '') => {
@@ -761,8 +764,8 @@ export interface DatabaseBackupStatus {
 
 export const backupApi = {
   getStatus: () => get<DatabaseBackupStatus>('/backup/status'),
-  createBackup: () => post<{ success: boolean; message: string; filename: string; size: string }>('/backup/create'),
-  runMigrations: () => post<{ success: boolean; message: string }>('/backup/migrate'),
+  createBackup: () => post<{ success: boolean; message: string; filename: string; size: string }>('/backup/create', {}),
+  runMigrations: () => post<{ success: boolean; message: string }>('/backup/migrate', {}),
   downloadBackupUrl: () => `${getApiBase()}/backup/export`,
   downloadBackup: async () => {
     const token = tokenStore.get();

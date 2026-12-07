@@ -372,13 +372,11 @@ app.on('second-instance', () => {
 function setupSession() {
   const ses = session.defaultSession;
 
-  // Inject Origin / Referer so PHP accepts the request from file:// context
+  // Attach X-Requested-With without spoofing Origin so file:// CORS matches Laravel's response
   ses.webRequest.onBeforeSendHeaders(
     { urls: [`${API_BASE}/*`] },
     (details, callback) => {
       const headers = { ...details.requestHeaders };
-      headers['Origin']           = 'http://localhost';
-      headers['Referer']          = 'http://localhost/';
       headers['X-Requested-With'] = 'XMLHttpRequest';
       callback({ requestHeaders: headers });
     }

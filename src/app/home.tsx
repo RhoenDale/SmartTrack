@@ -1446,9 +1446,9 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
   const handleDeleteProduct = async (p: Product) => {
     try {
       await productsApi.delete(p.id);
-      setInventory(prev => prev.filter(x => x.id !== p.id));
-      setNotifs(prev => prev.filter(notification => notification.productId !== p.id));
-      setSystemAlert(current => current?.productId === p.id ? null : current);
+      setInventory(prev => prev.filter(x => String(x.id) !== String(p.id)));
+      setNotifs(prev => prev.filter(notification => String(notification.productId ?? "") !== String(p.id)));
+      setSystemAlert(current => String(current?.productId ?? "") === String(p.id) ? null : current);
       setDeletingProduct(null);
       let restoring = false;
       showHubToast("Product moved to recycle bin", "info", {
@@ -1499,12 +1499,19 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
         const updatedProducts = res.products ?? [];
         if (updatedProducts.length > 0) {
           setInventory(prev => {
-            const map = new Map(prev.map(p => [p.id, normalizeProduct(p)]));
+            const map = new Map(prev.map(p => {
+              const norm = normalizeProduct(p);
+              return [String(norm.id), norm];
+            }));
             for (const product of updatedProducts) {
-              map.set(product.id, normalizeProduct(product));
+              const norm = normalizeProduct(product);
+              map.set(String(norm.id), norm);
             }
             return Array.from(map.values());
           });
+        }
+        if (isCashier) {
+          dashboardApi.cashier().then(setCashierDashboard).catch(() => {});
         }
         const receiptTransaction = groupCartTransactions(res.transactions)[0];
         if (receiptTransaction) setViewingInvoice(receiptTransaction);
@@ -1517,7 +1524,11 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
 
       if (!res.transaction || !res.product) throw new Error("Sale response missing transaction data.");
       setTransactions(prev => [res.transaction!, ...prev]);
-      setInventory(prev => prev.map(p => p.id === productId ? normalizeProduct(res.product!) : p));
+      const normSingle = normalizeProduct(res.product!);
+      setInventory(prev => prev.map(p => String(p.id) === String(productId) ? normSingle : p));
+      if (isCashier) {
+        dashboardApi.cashier().then(setCashierDashboard).catch(() => {});
+      }
       setViewingInvoice(res.transaction);
       const completedTx = res.transaction;
       showHubToast("Sale complete", "success", {
@@ -1536,7 +1547,16 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
       reason: tx.note ?? "",
     });
     setTransactions(prev => [res.transaction, ...prev]);
+    if (isCashier) {
+      dashboardApi.cashier().then(setCashierDashboard).catch(() => {});
+    }
   };
+
+  useEffect(() => {
+    const onAuthExpired = () => onLogout();
+    window.addEventListener("smarttrack:auth-expired", onAuthExpired);
+    return () => window.removeEventListener("smarttrack:auth-expired", onAuthExpired);
+  }, [onLogout]);
 
   const handleReturnDispositionComplete = useCallback(async () => {
     await loadAll(false);

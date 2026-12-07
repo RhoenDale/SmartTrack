@@ -72,11 +72,12 @@ class ReportController extends Controller
              ORDER BY FIELD(p.status,'out_of_stock','critical','low','moderate','good')"
         );
 
-        $critical = $low = $moderate = $good = 0;
+        $outOfStock = $critical = $low = $moderate = $good = 0;
         $items = [];
         foreach ($rows as $r) {
             $r = (array)$r;
             switch ($r['status']) {
+                case 'out_of_stock': $outOfStock++; break;
                 case 'critical': $critical++; break;
                 case 'low': $low++; break;
                 case 'moderate': $moderate++; break;
@@ -97,6 +98,7 @@ class ReportController extends Controller
             }
         }
         return $this->json([
+            'outOfStock' => $outOfStock,
             'critical' => $critical,
             'low' => $low,
             'moderate' => $moderate,

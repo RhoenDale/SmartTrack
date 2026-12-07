@@ -107,7 +107,7 @@ class InventoryService
 
     public static function genTxId(string $prefix = 'TXN'): string
     {
-        return $prefix . '-' . strtoupper(substr(uniqid(), -6));
+        return $prefix . '-' . strtoupper(bin2hex(random_bytes(4)));
     }
 
     /* ── Product category helpers ─────────────────────────────────────────── */
@@ -284,9 +284,7 @@ class InventoryService
             $upd->execute([$u['qty'], $u['id']]);
         }
 
-        $pdo->prepare('DELETE FROM product_batches WHERE product_id = ? AND qty = 0')
-            ->execute([$productId]);
-
+        // Keep depleted (qty = 0) batch rows intact so historical COGS and returns retain unit_cost.
         return $consumed;
     }
 

@@ -52,11 +52,18 @@ class PurchaseOrderController extends Controller
                     SUM(i.qty_ordered) AS qty_ordered,
                     SUM(LEAST(i.qty_ordered, COALESCE(r.qty_received, 0))) AS qty_fulfilled,
                     COUNT(DISTINCT CASE WHEN po.status NOT IN ('received', 'cancelled') THEN po.id END) AS open_orders,
-                    ROUND(AVG(CASE WHEN r.received_date IS NOT NULL THEN DATEDIFF(r.received_date, po.ordered_at) END), 1) AS avg_lead_days,
-                    COUNT(DISTINCT r.id) AS receipt_count
+                    ROUND(AVG(CASE WHEN r.latest_received_date IS NOT NULL THEN DATEDIFF(r.latest_received_date, po.ordered_at) END), 1) AS avg_lead_days,
+                    COALESCE(SUM(r.receipt_count), 0) AS receipt_count
              FROM purchase_orders po
              JOIN purchase_order_items i ON i.purchase_order_id = po.id
-             LEFT JOIN purchase_order_receipts r ON r.purchase_order_item_id = i.id
+             LEFT JOIN (
+                 SELECT purchase_order_item_id,
+                        SUM(qty_received) AS qty_received,
+                        MAX(received_date) AS latest_received_date,
+                        COUNT(*) AS receipt_count
+                 FROM purchase_order_receipts
+                 GROUP BY purchase_order_item_id
+             ) r ON r.purchase_order_item_id = i.id
              WHERE po.status <> 'cancelled'
              GROUP BY po.supplier
              ORDER BY po.supplier"
@@ -161,11 +168,15 @@ class PurchaseOrderController extends Controller
                 return $this->json(['error' => 'Each product must be unique and have an ordered quantity greater than zero.'], 422);
             }
             $product = DB::selectOne('SELECT supplier, name FROM products WHERE id = ? LIMIT 1', [$productId]);
-            if (!$product || strcasecmp(trim((string)$product->supplier), $supplier) !== 0) {
+            if (!$product) {
+                return $this->json(['error' => 'Selected product was not found.'], 422);
+            }
+            $productSupplier = trim((string)($product->supplier ?? ''));
+            if ($productSupplier !== '' && strcasecmp($productSupplier, $supplier) !== 0) {
                 return $this->json(['error' => 'Every ordered product must belong to the selected supplier.'], 422);
             }
             $seenProducts[$productId] = true;
-            $normalizedItems[] = ['productId' => $productId, 'productName' => $product->name, 'qtyOrdered' => $qty];
+            $normalizedItems[] = ['productId' => $productId, 'productName' => $product->name, 'qtyOrdered' => $qty, 'missingSupplier' => $productSupplier === ''];
         }
 
         DB::beginTransaction();
@@ -176,6 +187,9 @@ class PurchaseOrderController extends Controller
             );
             $orderId = (int)DB::getPdo()->lastInsertId();
             foreach ($normalizedItems as $item) {
+                if (!empty($item['missingSupplier'])) {
+                    DB::update('UPDATE products SET supplier = ? WHERE id = ? AND (supplier IS NULL OR TRIM(supplier) = "")', [$supplier, $item['productId']]);
+                }
                 DB::insert(
                     'INSERT INTO purchase_order_items (purchase_order_id, product_id, product_name_snapshot, qty_ordered) VALUES (?, ?, ?, ?)',
                     [$orderId, $item['productId'], $item['productName'], $item['qtyOrdered']]
@@ -255,7 +269,8 @@ class PurchaseOrderController extends Controller
                 }
                 $unitCost = $batchTotalCost !== null ? round(((float)$batchTotalCost / $qty), 4) : null;
                 $batchCounter++;
-                $batchId = 'PO' . $id . '-P' . $line->product_id . '-' . date('ymdHis') . '-' . $batchCounter . bin2hex(random_bytes(2));
+                $prefix = substr('PO' . $id . '-P' . $line->product_id . '-' . date('ymdHi'), 0, 22);
+                $batchId = $prefix . '-' . $batchCounter . bin2hex(random_bytes(2));
 
                 DB::insert(
                     'INSERT INTO product_batches (batch_id, product_id, qty, expiry_date, received_date, batch_total_cost, unit_cost) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -411,7 +426,7 @@ class PurchaseOrderController extends Controller
             $params = [];
             if ($newSupplier !== null) { $updates[] = 'supplier = ?'; $params[] = $newSupplier; }
             if ($orderedAt) { $updates[] = 'ordered_at = ?'; $params[] = $orderedAt; }
-            if ($expectedDateRaw !== null) { $updates[] = 'expected_delivery_date = ?'; $params[] = $expectedDate; }
+            if (array_key_exists('expectedDeliveryDate', $data)) { $updates[] = 'expected_delivery_date = ?'; $params[] = $expectedDate; }
             if (count($updates) > 0) {
                 $params[] = $id;
                 DB::update('UPDATE purchase_orders SET ' . implode(', ', $updates) . ' WHERE id = ?', $params);

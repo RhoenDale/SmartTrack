@@ -27,6 +27,20 @@ class UserController extends Controller
         return DB::selectOne('SELECT id FROM roles WHERE id = ? LIMIT 1', [$role]) !== null;
     }
 
+    private function ownerAssignableRoles(): array
+    {
+        try {
+            $rows = DB::select("SELECT id FROM roles WHERE id <> 'admin/owner'");
+            $ids = array_values(array_filter(array_map(fn($r) => (string)$r->id, $rows)));
+            if ($ids) {
+                return $ids;
+            }
+        } catch (\Throwable $e) {
+            // fall through to default built-in roles
+        }
+        return ['admin', 'inventory_manager', 'cashier'];
+    }
+
     private function userRolesFromRequest(array $data, array $allowedRoles): array
     {
         if (array_key_exists('roles', $data)) {
@@ -283,7 +297,7 @@ class UserController extends Controller
                     return $this->json(['error' => 'Multiple-role migration is required. Apply api/migrations/add_multiple_roles_per_user.sql.'], 503);
                 }
                 $allowedRoles = AuthenticateToken::userHasRole($authUser, 'admin/owner')
-                    ? array_merge(['admin', 'inventory_manager', 'cashier'], array_diff(AuthenticateToken::getUserRoleIds($id, $current->role), ['admin/owner']))
+                    ? array_values(array_unique(array_merge($this->ownerAssignableRoles(), array_diff(AuthenticateToken::getUserRoleIds($id, $current->role), ['admin/owner']))))
                     : ['inventory_manager', 'cashier'];
                 $assignedRoles = $this->userRolesFromRequest($data, $allowedRoles);
                 foreach ($assignedRoles as $role) {
@@ -378,7 +392,7 @@ class UserController extends Controller
         $position = is_string($data['position'] ?? '') ? mb_substr(trim((string)($data['position'] ?? '')), 0, 80) : '';
 
         $allowedRoles = AuthenticateToken::userHasRole($authUser, 'admin/owner')
-            ? ['admin', 'inventory_manager', 'cashier']
+            ? $this->ownerAssignableRoles()
             : ['inventory_manager', 'cashier'];
         $assignedRoles = $this->userRolesFromRequest($data, $allowedRoles);
         foreach ($assignedRoles as $role) {

@@ -179,8 +179,19 @@ class AnalyticsController extends Controller
             : (float)($costRow->fallback_cost ?? 8.75);
         $eoq = InventoryService::estimateEoq((int)round($annDemand), $avgCost, $orderCostParam, $holdingRateParam);
 
-        $adjustedDmg = (int)(DB::selectOne("SELECT COALESCE(SUM(damaged_qty),0) AS s FROM transactions WHERE type='adjustment'")->s ?? 0);
-        $adjustCount = (int)(DB::selectOne("SELECT COUNT(*) AS c FROM transactions WHERE type='adjustment'")->c ?? 0);
+        $adjScope = '';
+        $adjParams = [];
+        if ($productId !== '') { $adjScope .= ' AND t.product_id = ?'; $adjParams[] = $productId; }
+        if ($category !== '') {
+            $adjScope .= ' AND EXISTS (
+                SELECT 1 FROM product_category_map pcm
+                JOIN categories c ON c.id = pcm.category_id
+                WHERE pcm.product_id = t.product_id AND c.name = ?
+            )';
+            $adjParams[] = $category;
+        }
+        $adjustedDmg = (int)(DB::selectOne("SELECT COALESCE(SUM(t.damaged_qty),0) AS s FROM transactions t WHERE t.type='adjustment' $adjScope", $adjParams)->s ?? 0);
+        $adjustCount = (int)(DB::selectOne("SELECT COUNT(*) AS c FROM transactions t WHERE t.type='adjustment' $adjScope", $adjParams)->c ?? 0);
 
         $lossScope = '';
         $lossParams = [];

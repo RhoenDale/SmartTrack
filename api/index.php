@@ -21,11 +21,13 @@ $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
 //   /SmartTrack/api/products   -> /api/products
 //   /SmartTrack/api/auth/login -> /api/auth/login
 $uri = $_SERVER['REQUEST_URI'] ?? '/';
-$uri = preg_replace('#^/SmartTrack/api#', '', $uri);
+$uri = preg_replace('#^/SmartTrack/api#i', '', $uri);
 if ($uri === '' || $uri[0] !== '/') {
     $uri = '/' . ltrim($uri, '/');
 }
-$uri = '/api' . $uri;
+if (!preg_match('#^/api(/|\?|$)#i', $uri)) {
+    $uri = '/api' . $uri;
+}
 $_SERVER['REQUEST_URI'] = $uri;
 
 // SCRIPT_NAME / PHP_SELF must point at a Laravel-style front controller so the

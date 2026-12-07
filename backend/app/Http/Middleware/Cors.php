@@ -24,9 +24,22 @@ class Cors
             return false;
         }
 
+        // Allow Electron file:// renderer origins (Chromium sends "null" or "file://")
+        if ($origin === 'null' || str_starts_with($origin, 'file://')) {
+            return true;
+        }
+
         // Always allow exact same-origin requests (supports any deployed domain)
         $sameOrigin = $request->getSchemeAndHttpHost();
         if ($origin === $sameOrigin) {
+            return true;
+        }
+
+        // Allow local LAN development origins and Cloudflare quick tunnels
+        if (preg_match('#^https?://(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d+)?$#i', $origin)) {
+            return true;
+        }
+        if (preg_match('#^https://[a-z0-9-]+\.trycloudflare\.com$#i', $origin)) {
             return true;
         }
 
@@ -75,6 +88,7 @@ class Cors
             $response->headers->set('Access-Control-Allow-Credentials', 'true');
             $response->headers->set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
             $response->headers->set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-Active-Role');
+            $response->headers->set('Access-Control-Expose-Headers', 'Content-Disposition');
         }
         $response->headers->set('Vary', 'Origin');
 

@@ -31,9 +31,10 @@ const StockAlertsPage = memo(function StockAlertsPage({
       const batches = sortBatchesByExpiry(p.batches);
       if (batches[0]?.batchId) batchIdMap.set(p.id, batches[0].batchId);
       if (batches.length === 0 || !batches[0].expiryDate) return null;
-      const daysLeft = (new Date(batches[0].expiryDate).getTime() - now) / (1000 * 60 * 60 * 24);
+      const expTime = new Date(`${batches[0].expiryDate}T23:59:59`).getTime();
+      const daysLeft = (expTime - now) / (1000 * 60 * 60 * 24);
       const expiry = batches[0].expiry;
-      if (daysLeft <= 0) return { level: "expired" as const, daysLeft: Math.abs(Math.ceil(daysLeft)), expiry, batchId: batches[0].batchId };
+      if (daysLeft <= 0) return { level: "expired" as const, daysLeft: Math.max(1, Math.floor(Math.abs(daysLeft))), expiry, batchId: batches[0].batchId };
       if (daysLeft <= 30) return { level: "within30" as const, daysLeft: Math.ceil(daysLeft), expiry, batchId: batches[0].batchId };
       if (daysLeft <= 90) return { level: "within90" as const, daysLeft: Math.ceil(daysLeft), expiry, batchId: batches[0].batchId };
       return null;

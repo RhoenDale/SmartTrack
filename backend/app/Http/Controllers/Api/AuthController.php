@@ -90,7 +90,6 @@ class AuthController extends Controller
         $rawToken = bin2hex(random_bytes(32)); // 256-bit cryptographically secure random token
         $tokenHash = AuthenticateToken::hashToken($rawToken);
         $lifetimeSeconds = max(300, min((int) config('session.lifetime', 1440) * 60, 86400));
-        $expiry = date('Y-m-d H:i:s', time() + $lifetimeSeconds);
 
         // Prune expired tokens globally
         DB::delete('DELETE FROM auth_tokens WHERE expires_at <= NOW()');
@@ -107,8 +106,8 @@ class AuthController extends Controller
 
         DB::insert(
             'INSERT INTO auth_tokens (user_id, token, created_at, expires_at)
-             VALUES (?, ?, NOW(), ?)',
-            [$userId, $tokenHash, $expiry]
+             VALUES (?, ?, NOW(), DATE_ADD(NOW(), INTERVAL ? SECOND))',
+            [$userId, $tokenHash, $lifetimeSeconds]
         );
 
         return $rawToken;

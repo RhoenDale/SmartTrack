@@ -39,6 +39,13 @@ class Kernel extends HttpKernel
         ],
     ];
 
+    protected $middlewarePriority = [
+        \App\Http\Middleware\AuthenticateToken::class,
+        \Illuminate\Routing\Middleware\ThrottleRequests::class,
+        \Illuminate\Routing\Middleware\SubstituteBindings::class,
+        \App\Http\Middleware\LogActivity::class,
+    ];
+
     /**
      * The application's route middleware aliases.
      *

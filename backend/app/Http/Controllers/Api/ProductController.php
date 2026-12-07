@@ -139,8 +139,14 @@ class ProductController extends Controller
                 $supplier = trim((string)($row['supplier'] ?? 'Direct Supplier'));
                 if ($supplier === '') $supplier = 'Direct Supplier';
 
-                $price = max(0, (float)($row['price'] ?? 0));
-                $salePrice = isset($row['sale_price']) && $row['sale_price'] !== '' ? max(0, (float)$row['sale_price']) : ($price > 0 ? round($price * 1.25, 2) : 0);
+                $rawCost = isset($row['unit_cost']) && $row['unit_cost'] !== '' ? max(0, (float)$row['unit_cost']) : null;
+                $rawSelling = isset($row['price']) && $row['price'] !== '' ? max(0, (float)$row['price']) : 0.0;
+                $rawSalePrice = isset($row['sale_price']) && $row['sale_price'] !== '' ? max(0, (float)$row['sale_price']) : null;
+                // If only cost was provided and selling price is missing, derive selling price at 25% markup
+                $price = $rawSelling > 0 ? $rawSelling : ($rawCost !== null && $rawCost > 0 ? round($rawCost * 1.25, 2) : 0.0);
+                // Only set discounted sale_price when it is strictly lower than regular selling price
+                $salePrice = ($rawSalePrice !== null && $rawSalePrice > 0 && ($price <= 0 || $rawSalePrice < $price)) ? $rawSalePrice : null;
+                $unitCost = $rawCost !== null ? $rawCost : null;
                 $reorder = max(1, (int)($row['reorder'] ?? 20));
                 $unitLabel = trim((string)($row['unit_label'] ?? 'unit')) ?: 'unit';
                 $qty = max(0, (int)($row['stock'] ?? $row['qty'] ?? 0));
@@ -177,13 +183,13 @@ class ProductController extends Controller
                     if ($qty > 0) {
                         $batchId = trim((string)($row['batch_id'] ?? ''));
                         if ($batchId === '') {
-                            $batchId = 'IMP-' . date('ymd') . '-' . substr(uniqid(), -4);
+                            $batchId = 'IMP-' . date('ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
                         }
-                        $batchTotalCost = round($qty * $price, 2);
+                        $batchTotalCost = $unitCost !== null ? round($qty * $unitCost, 2) : null;
                         DB::insert(
                             'INSERT INTO product_batches (batch_id, product_id, qty, expiry_date, received_date, batch_total_cost, unit_cost)
                              VALUES (?, ?, ?, ?, ?, ?, ?)',
-                            [$batchId, $existingId, $qty, $expiry, $today, $batchTotalCost, $price]
+                            [$batchId, $existingId, $qty, $expiry, $today, $batchTotalCost, $unitCost]
                         );
                     }
                     InventoryService::syncProductStatus((string)$existingId);
@@ -203,13 +209,13 @@ class ProductController extends Controller
                     if ($qty > 0) {
                         $batchId = trim((string)($row['batch_id'] ?? ''));
                         if ($batchId === '') {
-                            $batchId = 'IMP-' . date('ymd') . '-' . substr(uniqid(), -4);
+                            $batchId = 'IMP-' . date('ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
                         }
-                        $batchTotalCost = round($qty * $price, 2);
+                        $batchTotalCost = $unitCost !== null ? round($qty * $unitCost, 2) : null;
                         DB::insert(
                             'INSERT INTO product_batches (batch_id, product_id, qty, expiry_date, received_date, batch_total_cost, unit_cost)
                              VALUES (?, ?, ?, ?, ?, ?, ?)',
-                            [$batchId, $newId, $qty, $expiry, $today, $batchTotalCost, $price]
+                            [$batchId, $newId, $qty, $expiry, $today, $batchTotalCost, $unitCost]
                         );
                     }
                     InventoryService::syncProductStatus($newId);
@@ -293,11 +299,12 @@ class ProductController extends Controller
             InventoryService::syncProductCategories($id, $categoryNames);
 
             if ($normalizedBatches !== null) {
-                DB::delete('DELETE FROM product_batches WHERE product_id = ?', [$id]);
+                DB::delete('DELETE FROM product_batches WHERE product_id = ? AND qty > 0', [$id]);
                 foreach ($normalizedBatches as $batch) {
                     DB::insert(
                         'INSERT INTO product_batches (batch_id, product_id, qty, expiry_date, received_date, batch_total_cost, unit_cost)
-                         VALUES (?, ?, ?, ?, ?, ?, ?)',
+                         VALUES (?, ?, ?, ?, ?, ?, ?)
+                         ON DUPLICATE KEY UPDATE qty = VALUES(qty), expiry_date = VALUES(expiry_date), received_date = VALUES(received_date), batch_total_cost = VALUES(batch_total_cost), unit_cost = VALUES(unit_cost)',
                         [
                             $batch['batchId'], $id, $batch['qty'], $batch['expiryDate'],
                             $batch['receivedDate'], $batch['batchTotalCost'], $batch['unitCost'],

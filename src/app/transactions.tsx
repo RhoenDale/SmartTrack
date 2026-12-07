@@ -24,7 +24,8 @@ const TransactionsPage = memo(function TransactionsPage({
   onViewInvoice: (tx: Transaction) => void;
   showToast?: (msg: string, type?: "success" | "error" | "info") => void;
 }) {
-  const todayISO = new Date().toISOString().slice(0, 10); // "YYYY-MM-DD"
+  const _now = new Date();
+  const todayISO = `${_now.getFullYear()}-${String(_now.getMonth() + 1).padStart(2, "0")}-${String(_now.getDate()).padStart(2, "0")}`;
   const [typeFilter, setTypeFilter] = useState<"all" | "sale" | "return" | "adjustment">("all");
   const [dateFrom, setDateFrom] = useState(todayISO);
   const [dateTo, setDateTo] = useState("");

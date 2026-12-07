@@ -8,7 +8,8 @@ echo "==================================================="
 
 # 1. Check if XAMPP is available
 if [ -f "/Applications/XAMPP/xamppfiles/xampp" ]; then
-    echo "Verifying local database services..."
+    echo "Verifying local web and database services..."
+    pgrep -f "/Applications/XAMPP/xamppfiles/bin/httpd" &>/dev/null || /Applications/XAMPP/xamppfiles/xampp startapache &>/dev/null
     /Applications/XAMPP/xamppfiles/bin/mysqladmin -u root ping &>/dev/null || /Applications/XAMPP/xamppfiles/xampp startmysql &>/dev/null
 fi
 

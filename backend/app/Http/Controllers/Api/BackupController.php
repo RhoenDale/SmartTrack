@@ -27,6 +27,7 @@ class BackupController extends Controller
         'purchase_order_items',
         'purchase_order_receipts',
         'purchase_orders',
+        'return_dispositions',
         'roles',
         'schema_migrations',
         'tax_settings',
@@ -41,8 +42,12 @@ class BackupController extends Controller
     {
         $this->requireRole($request, ['admin/owner']);
         $status = $this->getDatabaseStatus();
-        $migrations = [];
-        $status['migrationCount'] = count($migrations);
+        try {
+            $migRow = DB::selectOne('SELECT COUNT(*) AS c FROM schema_migrations');
+            $status['migrationCount'] = (int)($migRow->c ?? 0);
+        } catch (\Throwable $e) {
+            $status['migrationCount'] = 0;
+        }
         return $this->json($status);
     }
 
@@ -251,9 +256,10 @@ class BackupController extends Controller
         // Strip leading UTF-8 BOM if present
         $sql = preg_replace('/^\xEF\xBB\xBF/', '', $sql) ?? $sql;
 
-        // Block dangerous MySQL features anywhere outside string literals (conservative check)
+        // Block dangerous MySQL features outside quoted string literals
+        $sqlWithoutStrings = preg_replace("/'(?:\\\\.|''|[^'\\\\])*'/s", "''", $sql) ?? $sql;
         $forbiddenPattern = '/\b(INTO\s+OUTFILE|INTO\s+DUMPFILE|LOAD_FILE|LOAD\s+DATA|CREATE\s+USER|ALTER\s+USER|DROP\s+USER|GRANT\s+|REVOKE\s+|DROP\s+DATABASE|CREATE\s+DATABASE|DROP\s+SCHEMA|CREATE\s+SCHEMA|SET\s+GLOBAL|SET\s+PERSIST|CREATE\s+TRIGGER|CREATE\s+EVENT|CREATE\s+PROCEDURE|CREATE\s+FUNCTION|DEFINER\s*=|INSTALL\s+PLUGIN|SHUTDOWN|FLUSH\s+PRIVILEGES)\b/i';
-        if (preg_match($forbiddenPattern, $sql)) {
+        if (preg_match($forbiddenPattern, $sqlWithoutStrings)) {
             throw new \InvalidArgumentException('Backup file contains disallowed SQL statements and was rejected for security.');
         }
 

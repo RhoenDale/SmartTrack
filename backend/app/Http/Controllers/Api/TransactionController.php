@@ -403,8 +403,8 @@ class TransactionController extends Controller
             if (str_starts_with($e->getMessage(), 'Insufficient stock.')) {
                 return $this->json(['error' => $e->getMessage()], 422);
             }
-            error_log('SmartTrack sale error: ' . $e->getMessage());
-            return $this->json(['error' => 'Unable to complete the sale transaction.'], 500);
+            error_log('SmartTrack adjustment error: ' . $e->getMessage());
+            return $this->json(['error' => 'Unable to complete the stock adjustment.'], 500);
         }
     }
 }

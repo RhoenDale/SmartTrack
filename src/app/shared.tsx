@@ -3056,7 +3056,7 @@ export function InvoiceModal({ tx, settings, inventory, onClose }: {
 
   const receiptItems = tx.cartItems?.length ? tx.cartItems : [tx];
   const getReceiptQuantity = (item: Transaction) => {
-    const product = inventory.find(candidate => candidate.id === item.productId);
+    const product = inventory.find(candidate => String(candidate.id) === String(item.productId));
     const quantity = item.saleQty ?? item.qty;
     const unitLabel = product?.unitLabel?.trim();
     const baseUnit = !unitLabel || unitLabel === "unit" || unitLabel === "piece"

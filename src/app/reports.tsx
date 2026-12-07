@@ -231,12 +231,12 @@ const ReportsPage = memo(function ReportsPage({
                               <div
                                 className="h-full bg-primary rounded-full st-bar-fill"
                                 style={{
-                                  width: `${Math.round((row.amount / totalRevenue) * 100)}%`,
+                                  width: `${totalRevenue > 0 ? Math.round((row.amount / totalRevenue) * 100) : 0}%`,
                                   animationDelay: `${Math.min(idx * 30, 240)}ms`,
                                 }}
                               />
                             </div>
-                            <span className="text-[11px] text-muted-foreground w-7">{Math.round((row.amount / totalRevenue) * 100)}%</span>
+                            <span className="text-[11px] text-muted-foreground w-7">{totalRevenue > 0 ? Math.round((row.amount / totalRevenue) * 100) : 0}%</span>
                           </div>
                         </td>
                       </tr>
