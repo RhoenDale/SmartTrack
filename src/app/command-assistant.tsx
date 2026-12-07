@@ -1122,6 +1122,17 @@ const CommandAssistant = memo(function CommandAssistant({
 
     // 8. Demand Forecast Query (Bisaya: "pilay mahalin sunod buwan?", English: "how many units sold next month?")
     if (q.includes("forecast") || q.includes("next month") || q.includes("predict") || q.includes("demand") || q.includes("sunod buwan") || q.includes("sunod bulan") || q.includes("susunod na buwan")) {
+      if (!allowedPages.includes("analytics")) {
+        setLoading(false);
+        addMessage({
+          sender: "bot",
+          text: lang === "ceb"
+            ? "Pasensya, ang Demand Forecasting ug Supply-Demand Analytics para ra sa Inventory Manager ug Admin/Owner."
+            : "Supply-Demand Analytics and Demand Forecasting are restricted to Inventory Manager and Admin/Owner accounts.",
+          type: "warning",
+        });
+        return;
+      }
       try {
         const smaRes = await analyticsApi.sma();
         const sma3 = Math.round(smaRes.sma3 ?? 0);

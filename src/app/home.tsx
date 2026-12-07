@@ -702,7 +702,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
   const allowedPages = useMemo(() => [...new Set<Page>([
     ...(isAdmin ? ["dashboard", "inventory", "transactions", "analytics", "users", "stock-alerts", "reports", "returns", "financial", "purchases", "activity-log", "recycle-bin"] as Page[] : []),
     ...(isInventoryManager ? ["dashboard", "inventory", "stock-alerts", "analytics", "reports", "returns", "purchases", "recycle-bin", "activity-log"] as Page[] : []),
-    ...(isCashier ? ["dashboard", "inventory", "stock-alerts", "transactions", "analytics", "reports", "activity-log"] as Page[] : []),
+    ...(isCashier ? ["dashboard", "inventory", "stock-alerts", "transactions", "activity-log"] as Page[] : []),
   ])], [isAdmin, isInventoryManager, isCashier]);
   const pageStorageKey = `st_last_page_${user.id}`;
   const getInitialPage = (): Page => {
@@ -1146,11 +1146,11 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
   useEffect(() => {
     const handler = (e: Event) => {
       const next = (e as CustomEvent<string>).detail;
-      if (next) navigateTo(next as Page);
+      if (next && allowedPages.includes(next as Page)) navigateTo(next as Page);
     };
     window.addEventListener("smarttrack:navigate", handler);
     return () => window.removeEventListener("smarttrack:navigate", handler);
-  }, [navigateTo]);
+  }, [navigateTo, allowedPages]);
 
   // ── Universal search: close on outside click (attached only when open) ──────
   useEffect(() => {
@@ -4342,9 +4342,9 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
               selectedTransactionId={selectedTransactionId}
               showToast={showHubToast}
               onAddSale={handleOpenAddSale} onAddReturn={setReturningTx} onViewInvoice={setViewingInvoice} />}
-            {page === "analytics"    && <AnalyticsPage inventory={inventory} transactions={transactions} userRoles={userRoles} onEditProduct={handleStockAlertEditProduct} showToast={showHubToast} />}
+            {page === "analytics"    && (isAdmin || isInventoryManager) && <AnalyticsPage inventory={inventory} transactions={transactions} userRoles={userRoles} onEditProduct={handleStockAlertEditProduct} showToast={showHubToast} />}
             {page === "stock-alerts" && <StockAlertsPage inventory={inventory} transactions={transactions} onGoToInventory={handleGoToInventory} onEditProduct={handleStockAlertEditProduct} userRoles={userRoles} />}
-            {page === "reports"      && <ReportsPage inventory={inventory} transactions={transactions} user={user} />}
+            {page === "reports"      && (isAdmin || isInventoryManager) && <ReportsPage inventory={inventory} transactions={transactions} user={user} />}
             {page === "returns" && (isAdmin || isInventoryManager) && (
               <ReturnsPage user={user} inventory={inventory} onDispositionComplete={handleReturnDispositionComplete} />
             )}

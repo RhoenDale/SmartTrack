@@ -14,7 +14,7 @@ class ReportController extends Controller
     /* ── GET /reports/{tab} ─────────────────────────────────────────────── */
     public function show(Request $request, string $tab = 'sales')
     {
-        $this->requireRole($request, InventoryService::ALL_ROLES);
+        $this->requireRole($request, InventoryService::INV_ROLES);
         return match ($tab) {
             'sales' => $this->sales(),
             'stock' => $this->stock(),

@@ -14,7 +14,7 @@ class AnalyticsController extends Controller
     /* ── GET /analytics/monthly-demand ──────────────────────────────────── */
     public function monthlyDemand(Request $request)
     {
-        $this->requireRole($request, InventoryService::ALL_ROLES);
+        $this->requireRole($request, InventoryService::INV_ROLES);
         $rows = DB::select(
             "SELECT DATE_FORMAT(transacted_at, '%b %Y') AS month,
                     SUM(qty) AS demand
@@ -29,7 +29,7 @@ class AnalyticsController extends Controller
     /* ── GET /analytics/sma ──────────────────────────────────────────────── */
     public function sma(Request $request)
     {
-        $this->requireRole($request, InventoryService::ALL_ROLES);
+        $this->requireRole($request, InventoryService::INV_ROLES);
         $productId = trim((string)$request->query('product_id', ''));
         $category = trim((string)$request->query('category', ''));
         $orderCostParam = $request->query('order_cost') ? max(1.0, (float)$request->query('order_cost')) : 120.0;
@@ -240,7 +240,7 @@ class AnalyticsController extends Controller
     /* ── GET /analytics/eoq ──────────────────────────────────────────────── */
     public function eoq(Request $request)
     {
-        $this->requireRole($request, InventoryService::ALL_ROLES);
+        $this->requireRole($request, InventoryService::INV_ROLES);
         $demandBasis = trim((string)$request->query('demand_basis', 'sma3'));
         $orderCostParam = $request->query('order_cost') ? max(1.0, (float)$request->query('order_cost')) : 120.0;
         $holdingRateParam = $request->query('holding_rate') ? max(0.01, (float)$request->query('holding_rate')) : 0.2;
@@ -349,7 +349,7 @@ class AnalyticsController extends Controller
     /* ── GET /analytics/performance ─────────────────────────────────────── */
     public function performance(Request $request)
     {
-        $this->requireRole($request, InventoryService::ALL_ROLES);
+        $this->requireRole($request, InventoryService::INV_ROLES);
         $rows = DB::select(
             "SELECT t.product_name AS name,
                     COALESCE((SELECT GROUP_CONCAT(c.name ORDER BY c.name SEPARATOR ', ')
@@ -386,7 +386,7 @@ class AnalyticsController extends Controller
     /* ── GET /analytics/category-sales ───────────────────────────────────── */
     public function categorySales(Request $request)
     {
-        $this->requireRole($request, InventoryService::ALL_ROLES);
+        $this->requireRole($request, InventoryService::INV_ROLES);
         $rows = DB::select(
             "SELECT c.name AS name, SUM(t.qty) AS units
              FROM transactions t
@@ -408,7 +408,7 @@ class AnalyticsController extends Controller
     /* ── GET /analytics/adjustments ──────────────────────────────────────── */
     public function adjustments(Request $request)
     {
-        $this->requireRole($request, InventoryService::ALL_ROLES);
+        $this->requireRole($request, InventoryService::INV_ROLES);
         $rows = DB::select(
             "SELECT id, product_name, product_id, qty, staff,
                     COALESCE(damaged_qty,0) AS damaged_qty,
