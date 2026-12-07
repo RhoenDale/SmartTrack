@@ -317,12 +317,14 @@ const InventoryPage = memo(function InventoryPage({
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap justify-end">
-            <button
-              onClick={() => setConfirmExportCsv(true)}
-              className="flex items-center gap-2 px-3 py-2.5 border border-border bg-card text-foreground rounded-xl text-sm font-bold hover:bg-muted/50 transition-colors shadow-sm flex-shrink-0 cursor-pointer"
-            >
-              <Download size={14} />Export CSV
-            </button>
+            {(isAdmin || canModify) && (
+              <button
+                onClick={() => setConfirmExportCsv(true)}
+                className="flex items-center gap-2 px-3 py-2.5 border border-border bg-card text-foreground rounded-xl text-sm font-bold hover:bg-muted/50 transition-colors shadow-sm flex-shrink-0 cursor-pointer"
+              >
+                <Download size={14} />Export CSV
+              </button>
+            )}
             {canImport && (
               <button
                 onClick={() => setShowImportModal(true)}

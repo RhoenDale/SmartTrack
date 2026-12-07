@@ -623,14 +623,14 @@ export const RecycleBinPanel = memo(function RecycleBinPanel({
     setLoading(true); setError("");
     try {
       const [users, products] = await Promise.all([
-        usersApi.listDeleted().catch(() => [] as DeletedUser[]),
+        isAdmin ? usersApi.listDeleted().catch(() => [] as DeletedUser[]) : Promise.resolve([] as DeletedUser[]),
         productsApi.listDeleted().catch(() => [] as DeletedProduct[]),
       ]);
       setDeletedUsers(users);
       setDeletedProducts(products);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not load recycle bin."); }
     finally { setLoading(false); }
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -1475,13 +1475,19 @@ function UsersPage({
                     </span>
 
                     <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => openEditRole(role)}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-background/70 px-3 py-1 text-[11px] font-medium text-foreground hover:border-primary/30 hover:text-primary hover:bg-primary/5 transition-all"
-                      >
-                        <Pencil size={11} /> Configure
-                      </button>
+                      {(!role.isSystem || isSuperAdmin) ? (
+                        <button
+                          type="button"
+                          onClick={() => openEditRole(role)}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-background/70 px-3 py-1 text-[11px] font-medium text-foreground hover:border-primary/30 hover:text-primary hover:bg-primary/5 transition-all"
+                        >
+                          <Pencil size={11} /> Configure
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-[10px] font-medium text-muted-foreground">
+                          <Lock size={10} /> Owner only
+                        </span>
+                      )}
                       {!role.isSystem && (
                         <button
                           type="button"

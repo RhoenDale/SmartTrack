@@ -869,8 +869,12 @@ const CommandAssistant = memo(function CommandAssistant({
           text: `📘 **${title}**\n${desc}`,
           type: "info",
           details: features,
-          actionLabel: lang === "ceb" ? `Ablihi ang ${topic}` : `Open ${topic}`,
-          onAction: pageTarget ? () => { onNavigate(pageTarget as Page); setIsOpen(false); } : undefined,
+          actionLabel: pageTarget && allowedPages.includes(pageTarget as Page)
+            ? (lang === "ceb" ? `Ablihi ang ${topic}` : `Open ${topic}`)
+            : undefined,
+          onAction: pageTarget && allowedPages.includes(pageTarget as Page)
+            ? () => { onNavigate(pageTarget as Page); setIsOpen(false); }
+            : undefined,
         });
         return;
       }
@@ -1064,7 +1068,28 @@ const CommandAssistant = memo(function CommandAssistant({
       q.includes("sale") || q.includes("revenue") || q.includes("earn") ||
       q.includes("income") || q.includes("halin") || q.includes("benta") || q.includes("kita")
     ) {
-      const salesTransactions = groupCartTransactions(transactions.filter(transaction => transaction.type === "sale"));
+      const isAdminRole = hasUserRole(user, "admin") || hasUserRole(user, "admin/owner");
+      const wantsFinancialTotal = q.includes("revenue") || q.includes("income") || q.includes("profit") || q.includes("earn") || q.includes("kita");
+      if (!isAdminRole && (!canSell || wantsFinancialTotal)) {
+        setLoading(false);
+        addMessage({
+          sender: "bot",
+          text: lang === "ceb"
+            ? "Pasensya, ang store-wide sales revenue ug financial income summaries para ra sa Admin/Owner."
+            : "Store-wide sales revenue and financial income summaries are restricted to Admin/Owner accounts.",
+          type: "warning",
+        });
+        return;
+      }
+
+      const rawSales = transactions.filter(transaction => {
+        if (transaction.type !== "sale") return false;
+        if (isAdminRole) return true;
+        // Cashiers only see their own recorded sales summary
+        const abbrev = user.name ? `${user.name.trim()[0]?.toUpperCase() ?? ""}. ${user.name.trim().split(/\s+/).slice(1).join(" ")}`.trim().toLowerCase() : "";
+        return (transaction.staff ?? "").toLowerCase() === abbrev || (transaction.staff ?? "").toLowerCase() === (user.name ?? "").toLowerCase();
+      });
+      const salesTransactions = groupCartTransactions(rawSales);
       let dateFilter = (_date: Date) => true;
       let timeframeLabel = lang === "ceb" ? "Tanan (All-Time)" : "All-Time";
       const now = new Date();
@@ -1114,8 +1139,12 @@ const CommandAssistant = memo(function CommandAssistant({
           { label: lang === "ceb" ? "Gidaghanon sa Orders" : "Transactions", value: `${totalOrders} orders` },
           { label: lang === "ceb" ? "Nahalin nga Tambal" : "Units Sold", value: `${totalUnits} items` },
         ],
-        actionLabel: lang === "ceb" ? "Tan-awa ang Transactions" : "View All Transactions",
-        onAction: () => { onNavigate("transactions"); setIsOpen(false); },
+        actionLabel: allowedPages.includes("transactions")
+          ? (lang === "ceb" ? "Tan-awa ang Transactions" : "View All Transactions")
+          : undefined,
+        onAction: allowedPages.includes("transactions")
+          ? () => { onNavigate("transactions"); setIsOpen(false); }
+          : undefined,
       });
       return;
     }
