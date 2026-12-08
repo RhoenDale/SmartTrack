@@ -84,7 +84,7 @@ contextBridge.exposeInMainWorld('smarttrack', {
   // ── Logging helpers ───────────────────────────────────────────────────────
 
   /**
-   * Forward an informational log to the main-process console.
+   * Forward an informational log to the main-process console. -basta diri ang (****) 
    * @param {string} message
    * @param {unknown} [data]
    */

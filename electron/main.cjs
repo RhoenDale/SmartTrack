@@ -26,7 +26,9 @@ const {
 const fs   = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
-const { spawn, exec } = require('node:child_process');
+const net  = require('node:net');
+const { spawn, exec, execFileSync } = require('node:child_process');
+const { getProcessMemoryInfo } = require('node:process');
 
 // ─── Environment ──────────────────────────────────────────────────────────────
 const DEV_SERVER_URL  = process.env.ELECTRON_START_URL || null;
@@ -42,13 +44,15 @@ let mainWindow  = null;
 let tray        = null;
 let isQuitting  = false;
 
-// Track which services/processes SmartTrack started so we only stop those.
-const startedServices = new Set();   // Windows service names we net-started
-const startedProcesses = [];         // child processes (httpd.exe / mysqld.exe) we spawned
+// Track services/processes SmartTrack started for shutdown and fallback cleanup.
+const startedServices = new Set();
+const startedProcesses = [];
 
 // ─── XAMPP auto-start ─────────────────────────────────────────────────────────
-const XAMPP_DIR = process.env.SMARTTRACK_XAMPP_DIR ||
-  (process.platform === 'win32' ? 'C:\\xampp' : '/Applications/XAMPP/xamppfiles');
+const DEFAULT_XAMPP_DIR = process.platform === 'win32'
+  ? 'C:\\xampp1'
+  : '/Applications/XAMPP/xamppfiles';
+const XAMPP_DIR = process.env.SMARTTRACK_XAMPP_DIR || DEFAULT_XAMPP_DIR;
 
 /**
  * Run a shell command and resolve with { code, stdout, stderr }.
@@ -66,6 +70,46 @@ function runCmd(cmd) {
 async function isServiceRunning(serviceName) {
   const { stdout } = await runCmd(`sc query "${serviceName}"`);
   return stdout.includes('RUNNING');
+}
+
+function isPortListening(port) {
+  return new Promise((resolve) => {
+    const socket = net.createConnection({ host: '127.0.0.1', port });
+    let settled = false;
+    const finish = (isListening) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(isListening);
+    };
+    socket.setTimeout(1500);
+    socket.once('connect', () => finish(true));
+    socket.once('error', () => finish(false));
+    socket.once('timeout', () => finish(false));
+  });
+}
+
+async function waitForPort(port, maxMs = 10000, intervalMs = 500) {
+  const deadline = Date.now() + maxMs;
+  while (Date.now() < deadline) {
+    if (await isPortListening(port)) return true;
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+  return false;
+}
+
+async function isXamppMysqlRunning() {
+  const pidFile = path.join(XAMPP_DIR, 'mysql', 'data', 'mysql.pid');
+  if (!fs.existsSync(pidFile)) return false;
+
+  const pid = Number.parseInt(fs.readFileSync(pidFile, 'utf8').trim(), 10);
+  if (!Number.isSafeInteger(pid) || pid <= 0) {
+    log('Ignoring invalid XAMPP MySQL PID file.', pidFile);
+    return false;
+  }
+
+  const { stdout } = await runCmd(`tasklist /FI "PID eq ${pid}" /NH`);
+  return stdout.toLowerCase().includes('mysqld.exe');
 }
 
 
@@ -162,28 +206,48 @@ function showStartingSplash() {
  * then falls back to launching httpd.exe directly.
  */
 async function ensureApacheRunning() {
+  if (await isPortListening(80)) {
+    log('Apache is already accepting connections on port 80.');
+    return true;
+  }
+
   // Try the Windows service (XAMPP installer registers "Apache2.4")
   for (const svcName of ['Apache2.4', 'Apache2', 'Apache']) {
     if (await isServiceRunning(svcName)) {
-      log(`Apache service already running (${svcName})`);
-      return true;
+      log(`Apache service is running (${svcName}); waiting for port 80.`);
+      const ready = await waitForPort(80);
+      if (!ready) log(`Apache service (${svcName}) did not open port 80.`);
+      return ready;
     }
     const { code } = await runCmd(`net start "${svcName}"`);
     if (code === 0) {
       log(`Apache service started (${svcName})`);
       startedServices.add(svcName);
-      return true;
+      const ready = await waitForPort(80);
+      if (!ready) log(`Apache service (${svcName}) did not open port 80.`);
+      return ready;
     }
   }
 
   // Fallback: launch httpd.exe directly (portable XAMPP)
-  const httpdPath = path.join(XAMPP_DIR, 'apache', 'bin', 'httpd.exe');
+  const apacheDir = path.join(XAMPP_DIR, 'apache');
+  const httpdPath = path.join(apacheDir, 'bin', 'httpd.exe');
   if (fs.existsSync(httpdPath)) {
     log('Launching httpd.exe directly');
-    const child = spawn(httpdPath, [], { detached: true, windowsHide: true, stdio: 'ignore' });
+    const child = spawn(
+      httpdPath,
+      ['-d', apacheDir, '-f', path.join(apacheDir, 'conf', 'httpd.conf')],
+      { cwd: apacheDir, detached: true, windowsHide: true, stdio: 'ignore' }
+    );
+    child.once('error', (err) => log('Failed to launch Apache', err.message));
+    child.once('exit', (code) => {
+      if (code !== 0) log('Apache exited before becoming ready', { code });
+    });
     child.unref();
     startedProcesses.push({ name: 'httpd', process: child, exe: httpdPath });
-    return true;
+    const ready = await waitForPort(80);
+    if (!ready) log('Apache did not open port 80 after launch.');
+    return ready;
   }
 
   log('Could not start Apache — no service or httpd.exe found.');
@@ -195,29 +259,53 @@ async function ensureApacheRunning() {
  * then falls back to launching mysqld.exe directly.
  */
 async function ensureMysqlRunning() {
+  if (await isPortListening(3307)) {
+    log('MySQL is already accepting connections on port 3307.');
+    return true;
+  }
+
   // Try the Windows service (XAMPP installer registers "mysql")
   for (const svcName of ['mysql', 'MySQL', 'MySQL80', 'MySQL57']) {
     if (await isServiceRunning(svcName)) {
-      log(`MySQL service already running (${svcName})`);
-      return true;
+      log(`MySQL service is running (${svcName}); waiting for port 3307.`);
+      const ready = await waitForPort(3307);
+      if (!ready) log(`MySQL service (${svcName}) did not open port 3307.`);
+      return ready;
     }
     const { code } = await runCmd(`net start "${svcName}"`);
     if (code === 0) {
       log(`MySQL service started (${svcName})`);
       startedServices.add(svcName);
-      return true;
+      const ready = await waitForPort(3307);
+      if (!ready) log(`MySQL service (${svcName}) did not open port 3307.`);
+      return ready;
     }
   }
 
   // Fallback: launch mysqld.exe directly (portable XAMPP)
   const mysqldPath = path.join(XAMPP_DIR, 'mysql', 'bin', 'mysqld.exe');
   if (fs.existsSync(mysqldPath)) {
+    if (await isXamppMysqlRunning()) {
+      log('The XAMPP MySQL PID is still running but port 3307 is not accepting connections; not starting a duplicate.');
+      return false;
+    }
+
     log('Launching mysqld.exe directly');
-    const child = spawn(mysqldPath, ['--defaults-file=' + path.join(XAMPP_DIR, 'mysql', 'bin', 'my.ini')],
-      { detached: true, windowsHide: true, stdio: 'ignore' });
+    const mysqlDir = path.join(XAMPP_DIR, 'mysql');
+    const child = spawn(
+      mysqldPath,
+      ['--defaults-file=' + path.join(mysqlDir, 'bin', 'my.ini'), '--standalone'],
+      { cwd: mysqlDir, detached: true, windowsHide: true, stdio: 'ignore' }
+    );
+    child.once('error', (err) => log('Failed to launch MySQL', err.message));
+    child.once('exit', (code) => {
+      if (code !== 0) log('MySQL exited before becoming ready', { code });
+    });
     child.unref();
     startedProcesses.push({ name: 'mysqld', process: child, exe: mysqldPath });
-    return true;
+    const ready = await waitForPort(3307);
+    if (!ready) log('MySQL did not open port 3307 after launch.');
+    return ready;
   }
 
   log('Could not start MySQL — no service or mysqld.exe found.');
@@ -225,49 +313,62 @@ async function ensureMysqlRunning() {
 }
 
 /**
- * Stop all Apache and MySQL services/processes that SmartTrack started.
- * Uses `net stop` for Windows services and kills spawned processes.
- * Runs synchronously-ish via execSync so it completes before the process exits.
+ * Stop XAMPP Apache and MySQL before the app exits, including instances started externally.
  */
 function stopXamppServices() {
-  if (startedServices.size === 0 && startedProcesses.length === 0) {
-    log('No XAMPP services were started by SmartTrack — nothing to stop.');
-    return;
-  }
+  if (process.platform !== 'win32') return;
 
-  log('Stopping XAMPP services started by SmartTrack…');
+  log('Stopping XAMPP Apache and MySQL…');
+  let apacheStopped = false;
+  let mysqlStopped = false;
 
   // Stop Windows services (synchronous so they finish before app exits)
   for (const svcName of startedServices) {
     try {
-      require('node:child_process').execSync(`net stop "${svcName}"`, { windowsHide: true, timeout: 15000 });
+      execFileSync('net', ['stop', svcName], { windowsHide: true, timeout: 15000, stdio: 'ignore' });
       log(`Service stopped: ${svcName}`);
+      if (svcName.toLowerCase().includes('apache')) apacheStopped = true;
+      if (svcName.toLowerCase().includes('mysql')) mysqlStopped = true;
     } catch (err) {
       log(`Failed to stop service "${svcName}"`, err.message);
     }
   }
   startedServices.clear();
 
-  // Kill any directly-spawned processes (portable XAMPP fallback)
-  for (const entry of startedProcesses) {
+  const apacheDir = path.join(XAMPP_DIR, 'apache');
+  const httpdPath = path.join(apacheDir, 'bin', 'httpd.exe');
+  if (!apacheStopped && fs.existsSync(httpdPath)) {
     try {
-      // For mysqld use mysqladmin shutdown for a clean stop
-      if (entry.name === 'mysqld') {
-        const mysqladmin = path.join(XAMPP_DIR, 'mysql', 'bin', 'mysqladmin.exe');
-        if (fs.existsSync(mysqladmin)) {
-          require('node:child_process').execSync(
-            `"${mysqladmin}" -u root shutdown`,
-            { windowsHide: true, timeout: 10000 }
-          );
-          log('MySQL shut down via mysqladmin');
-        } else {
-          entry.process.kill();
-          log('mysqld process killed');
-        }
-      } else {
-        entry.process.kill();
-        log(`${entry.name} process killed`);
-      }
+      execFileSync(httpdPath, ['-k', 'shutdown', '-f', path.join(apacheDir, 'conf', 'httpd.conf')],
+        { windowsHide: true, timeout: 15000, stdio: 'ignore' });
+      log('XAMPP Apache shut down.');
+      apacheStopped = true;
+    } catch (err) {
+      log('Failed to shut down XAMPP Apache', err.message);
+    }
+  }
+
+  const mysqlDir = path.join(XAMPP_DIR, 'mysql');
+  const mysqladmin = path.join(mysqlDir, 'bin', 'mysqladmin.exe');
+  if (!mysqlStopped && fs.existsSync(mysqladmin)) {
+    try {
+      execFileSync(mysqladmin, [
+        '--defaults-file=' + path.join(mysqlDir, 'bin', 'my.ini'),
+        '-u', 'root', 'shutdown',
+      ], { windowsHide: true, timeout: 15000, stdio: 'ignore' });
+      log('XAMPP MySQL shut down.');
+      mysqlStopped = true;
+    } catch (err) {
+      log('Failed to shut down XAMPP MySQL', err.message);
+    }
+  }
+
+  for (const entry of startedProcesses) {
+    const stopped = entry.name === 'httpd' ? apacheStopped : mysqlStopped;
+    if (stopped) continue;
+    try {
+      entry.process.kill();
+      log(`${entry.name} process killed after graceful shutdown failed`);
     } catch (err) {
       log(`Failed to stop ${entry.name}`, err.message);
     }
@@ -316,7 +417,11 @@ async function ensureXamppRunning() {
         type:    'warning',
         title:   'SmartTrack — Services Not Ready',
         message: 'Could not start Apache or MySQL automatically.',
-        detail:  'Please open XAMPP Control Panel and start Apache and MySQL manually, then relaunch SmartTrack.',
+        detail:  [
+          'Check Apache: ' + path.join(XAMPP_DIR, 'apache', 'logs', 'error.log'),
+          'Check MySQL: ' + path.join(XAMPP_DIR, 'mysql', 'data', 'mysql_error.log'),
+          'If a server process is listed but its port is not ready, stop it from XAMPP Control Panel before retrying.',
+        ].join('\n'),
         buttons: ['OK'],
       });
     }
@@ -338,6 +443,7 @@ function log(label, data) {
 
 log('Starting', {
   devServerUrl: DEV_SERVER_URL || 'none',
+  xamppDir: XAMPP_DIR,
   distIndexPath: DIST_INDEX,
   canLoadDist: CAN_LOAD_DIST,
   isDev: IS_DEV,
@@ -752,7 +858,7 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   isQuitting = true;
-  if (!IS_DEV) stopXamppServices();
+  stopXamppServices();
 });
 
 // ─── Global error handling ────────────────────────────────────────────────────
@@ -764,3 +870,4 @@ process.on('uncaughtException', (err) => {
 process.on('unhandledRejection', (reason) => {
   log('Unhandled promise rejection', reason);
 });
+
