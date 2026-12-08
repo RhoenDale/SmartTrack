@@ -122,7 +122,8 @@ log('API Base URL', API_BASE);
 /** Generic fetch wrapper — throws on non-2xx with detailed error info. */
 async function request<T = unknown>(
   path: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  retryWithoutRole = false
 ): Promise<T> {
   const token = tokenStore.get();
   const authHeader: Record<string, string> = token
@@ -170,6 +171,18 @@ async function request<T = unknown>(
         if (!path.startsWith('/auth/login')) {
           window.dispatchEvent(new CustomEvent('smarttrack:auth-expired'));
         }
+      }
+
+      if (
+        (res.status === 403 || res.status === 404) &&
+        !retryWithoutRole &&
+        typeof errorMsg === 'string' &&
+        errorMsg.includes('selected role is not assigned')
+      ) {
+        log('Stale active role detected - clearing and retrying');
+        activeRoleStore.clear();
+        clearApiCache();
+        return request<T>(path, options, true);
       }
 
       throw new Error(errorMsg);
