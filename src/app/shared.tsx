@@ -1,7 +1,7 @@
 // ─── Shared utilities, UI components and small modals used across pages ───────
 import React from "react";
 import { createPortal } from "react-dom";
-import { X, ArrowUpRight, ArrowDownRight, Package, Trash2, Eye, EyeOff, AlertTriangle, ShieldAlert, CircleCheck, Info, ChevronLeft, ChevronRight } from "lucide-react";
+import { X, ArrowUpRight, ArrowDownRight, Package, Trash2, Eye, EyeOff, AlertTriangle, ShieldAlert, CircleCheck, Info, ChevronLeft, ChevronRight, Printer } from "lucide-react";
 import { getReorderUnits, hasUserRole, type Product, type StockStatus, type Transaction, type TxStatus, type TxType } from "./data";
 import type { ReceiptSettings } from "./api";
 
@@ -166,6 +166,118 @@ export function ConfirmDialog({
         </div>
       </div>
     </div>
+  );
+}
+
+export function PrintPreviewDialog({
+  open,
+  title,
+  targetId,
+  onClose,
+  onPrint,
+}: {
+  open: boolean;
+  title: string;
+  targetId: string;
+  onClose: () => void;
+  onPrint: () => void;
+}) {
+  const previewRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!open) return;
+
+    const target = document.getElementById(targetId);
+    if (!target) {
+      previewRef.current?.replaceChildren(document.createTextNode("Unable to load the print preview. Close this window and try again."));
+      return;
+    }
+
+    const preview = target.cloneNode(true) as HTMLElement;
+    preview.removeAttribute("id");
+    preview.querySelectorAll(".no-print, style").forEach(element => element.remove());
+    preview.style.height = "auto";
+    preview.style.maxHeight = "none";
+    preview.style.overflow = "visible";
+    preview.style.position = "static";
+    preview.style.width = "100%";
+    preview.style.flex = "none";
+
+    previewRef.current?.replaceChildren(preview);
+    preview.querySelectorAll<HTMLElement>("*").forEach(element => {
+      const style = window.getComputedStyle(element);
+      if (style.overflowX !== "visible" || style.overflowY !== "visible") {
+        element.style.overflow = "visible";
+        element.style.maxHeight = "none";
+      }
+    });
+    return () => previewRef.current?.replaceChildren();
+  }, [open, targetId]);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return createPortal(
+    <div className="st-print-preview-dialog fixed inset-0 z-[10001] flex flex-col bg-slate-950/70 p-3 sm:p-5">
+      <style>{`
+        @media print { .st-print-preview-dialog { display: none !important; } }
+        .st-print-preview-content .st-page-shell,
+        .st-print-preview-content .st-page-fixed-body,
+        .st-print-preview-content .st-page-scroll-body,
+        .st-print-preview-content .st-page-passthrough {
+          height: auto !important;
+          min-height: 0 !important;
+          max-height: none !important;
+          overflow: visible !important;
+        }
+        .st-print-preview-content [class~="flex-1"] {
+          flex: initial !important;
+          min-height: 0 !important;
+        }
+        .st-print-preview-content [data-table-scroll="fixed"] {
+          height: auto !important;
+          min-height: 0 !important;
+          max-height: none !important;
+          overflow: visible !important;
+        }
+      `}</style>
+      <button type="button" className="absolute inset-0 cursor-default" aria-label="Close print preview" onClick={onClose} />
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="st-print-preview-title"
+        className="relative z-10 mx-auto flex h-full w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-card shadow-2xl"
+      >
+        <header className="flex flex-shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
+          <div>
+            <h2 id="st-print-preview-title" className="text-sm font-bold text-foreground">{title}</h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">Preview the current view before printing.</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={onClose} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted/50">
+              Close
+            </button>
+            <button type="button" onClick={onPrint} className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-bold text-primary-foreground hover:opacity-90">
+              <Printer size={13} /> Print
+            </button>
+          </div>
+        </header>
+        <div className="st-print-preview-content flex-1 overflow-y-auto bg-muted/60 p-3 sm:p-6">
+          <div className="mx-auto min-h-full w-full max-w-[210mm] bg-white p-4 text-slate-900 shadow-xl sm:p-8">
+            <div ref={previewRef} />
+          </div>
+        </div>
+      </section>
+    </div>,
+    document.body,
   );
 }
 

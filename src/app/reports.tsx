@@ -1,7 +1,7 @@
 import { memo, useState, useMemo, useEffect } from "react";
 import { ShoppingCart, AlertTriangle, Package, Printer } from "lucide-react";
 import { getReorderUnits, type AuthUser, type Product, type Transaction } from "./data";
-import { fmt, StockBadge, InfoTip, ConfirmDialog, SegmentedTabs, AnimatedMetricText } from "./shared";
+import { fmt, StockBadge, InfoTip, PrintPreviewDialog, SegmentedTabs, AnimatedMetricText } from "./shared";
 
 const ReportsPage = memo(function ReportsPage({
   inventory,
@@ -24,7 +24,7 @@ const ReportsPage = memo(function ReportsPage({
   }, [activeTab]);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [confirmPrint, setConfirmPrint] = useState(false);
+  const [showPrintPreview, setShowPrintPreview] = useState(false);
 
   const parseTransactionDate = (date: string) => {
     const [rawDate] = date.split(" ");
@@ -112,7 +112,7 @@ const ReportsPage = memo(function ReportsPage({
   ];
 
   return (
-    <div className="st-page-shell flex flex-col w-full printable-report overflow-hidden print:!h-auto print:!overflow-visible" style={{ height: "calc(100dvh - 56px)" }}>
+    <div id="reports-print-content" className="st-page-shell flex flex-col w-full printable-report overflow-hidden print:!h-auto print:!overflow-visible" style={{ height: "calc(100dvh - 56px)" }}>
       <style>{`@media print {
         body * { visibility: hidden !important; }
         .printable-report, .printable-report * { visibility: visible !important; }
@@ -130,7 +130,7 @@ const ReportsPage = memo(function ReportsPage({
               {dateFrom || dateTo ? <>Filtered: {dateFrom || "All time"} to {dateTo || "Present"}</> : <>All-time data</>}
             </p>
           </div>
-          <button onClick={() => setConfirmPrint(true)}
+          <button onClick={() => setShowPrintPreview(true)}
             className="flex items-center gap-2 px-3 py-2 border border-border rounded-xl text-xs font-bold text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors flex-shrink-0 no-print">
             <Printer size={13} /> Print
           </button>
@@ -372,17 +372,13 @@ const ReportsPage = memo(function ReportsPage({
 
       </div>{/* end scrollable content */}
 
-      {confirmPrint && (
-        <ConfirmDialog
-          title="Print Report?"
-          message="This will open the print dialog for the current report view."
-          confirmLabel="Print"
-          cancelLabel="Cancel"
-          variant="info"
-          onConfirm={() => { setConfirmPrint(false); window.print(); }}
-          onCancel={() => setConfirmPrint(false)}
-        />
-      )}
+      <PrintPreviewDialog
+        open={showPrintPreview}
+        title="Report preview"
+        targetId="reports-print-content"
+        onClose={() => setShowPrintPreview(false)}
+        onPrint={() => window.print()}
+      />
     </div>
   );
 });

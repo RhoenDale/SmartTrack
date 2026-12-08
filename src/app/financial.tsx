@@ -6,7 +6,7 @@ import {
   ArrowUpRight, Printer, Clock, ChevronUp, ChevronDown,
 } from "lucide-react";
 import { financialApi, clearApiCache } from "./api";
-import { fmt, SvgAreaChart, InfoTip, TablePager, ConfirmDialog, SegmentedTabs, AnimatedMetricText, useGlobalRefresh } from "./shared";
+import { fmt, SvgAreaChart, InfoTip, TablePager, ConfirmDialog, PrintPreviewDialog, SegmentedTabs, AnimatedMetricText, useGlobalRefresh } from "./shared";
 import type { AuthUser } from "./data";
 
 // ─── Types mirroring financialApi return shapes ───────────────────────────────
@@ -97,7 +97,7 @@ function FinancialPage({ user, showToast }: { user: AuthUser; showToast?: (msg: 
   const [incomeTotals,  setIncomeTotals]  = useState<{ revenue: number; costedRevenue: number; totalCost: number; grossProfit: number; margin: number | null } | null>(null);
   const [incomeLoading, setIncomeLoading] = useState(false);
   const [confirmExportCsv, setConfirmExportCsv] = useState(false);
-  const [confirmPrint,     setConfirmPrint]     = useState(false);
+  const [showPrintPreview, setShowPrintPreview] = useState(false);
 
   // Ledger state
   const [ledger,        setLedger]        = useState<LedgerRow[]>([]);
@@ -299,7 +299,7 @@ function FinancialPage({ user, showToast }: { user: AuthUser; showToast?: (msg: 
   }
 
   return (
-    <div className="st-page-shell flex flex-col w-full overflow-hidden printable-financial print:!h-auto print:!overflow-visible" style={{ height: "calc(100dvh - 56px)" }}>
+    <div id="financial-print-content" className="st-page-shell flex flex-col w-full overflow-hidden printable-financial print:!h-auto print:!overflow-visible" style={{ height: "calc(100dvh - 56px)" }}>
       <style>{`@media print {
         body * { visibility: hidden !important; }
         .printable-financial, .printable-financial * { visibility: visible !important; }
@@ -325,7 +325,7 @@ function FinancialPage({ user, showToast }: { user: AuthUser; showToast?: (msg: 
             title="Download full financial ledger as CSV">
             <Download size={12} /> Export CSV
           </button>
-          <button onClick={() => setConfirmPrint(true)}
+          <button onClick={() => setShowPrintPreview(true)}
             className="flex items-center gap-1.5 px-3 py-1.5 border border-border/80 bg-card rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors duration-150 shadow-2xs">
             <Printer size={12} /> Print
           </button>
@@ -1173,17 +1173,13 @@ function FinancialPage({ user, showToast }: { user: AuthUser; showToast?: (msg: 
           onCancel={() => setConfirmExportCsv(false)}
         />
       )}
-      {confirmPrint && (
-        <ConfirmDialog
-          title="Print Financial Report?"
-          message="This will open the print dialog for the current financial view."
-          confirmLabel="Print"
-          cancelLabel="Cancel"
-          variant="info"
-          onConfirm={() => { setConfirmPrint(false); window.print(); }}
-          onCancel={() => setConfirmPrint(false)}
-        />
-      )}
+      <PrintPreviewDialog
+        open={showPrintPreview}
+        title="Financial report preview"
+        targetId="financial-print-content"
+        onClose={() => setShowPrintPreview(false)}
+        onPrint={() => window.print()}
+      />
     </div>
   );
 }
