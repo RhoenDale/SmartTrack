@@ -19,7 +19,8 @@ export interface AuthUser {
 
 export interface ProductBatch {
   batchId:        string;   // e.g. "P001-B1"
-  qty:            number;
+  qty:            number;   // current remaining units (decreases via FIFO deductions)
+  originalQty?:   number;   // qty at time of receipt — used to compute units sold per batch
   expiry:         string | null;   // "MM/DD/YYYY", or null when no expiry applies
   expiryDate:     string | null;   // "YYYY-MM-DD" from API, or null when no expiry applies
   receivedDate:   string;   // "MM/DD/YYYY"
@@ -303,6 +304,7 @@ export function normalizeProduct(p: Product): Product {
     packPrice:    p.packPrice ?? (p as any).pack_price ?? null,
     batches: (p.batches ?? []).map(b => ({
       ...b,
+      originalQty:    b.originalQty    ?? b.qty,
       expiryDate:     b.expiryDate     ?? b.expiry ?? null,
       batchTotalCost: b.batchTotalCost ?? null,
       unitCost:       b.unitCost       ?? null,

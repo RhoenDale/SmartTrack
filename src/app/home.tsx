@@ -4417,6 +4417,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
         {showAddProduct && isInventoryManager && <ProductFormModal inventory={inventory} categories={categories}
           onClose={() => setShowAddProduct(false)} onSave={handleSaveProduct} onAddCategory={handleAddCategory} />}
         {editingProduct && isInventoryManager && <ProductFormModal initial={editingProduct} inventory={inventory} categories={categories}
+          transactions={transactions}
           suggestedBatchQty={suggestedBatchQty}
           onClose={() => { setEditingProduct(null); setSuggestedBatchQty(0); }} onSave={handleSaveProduct} onAddCategory={handleAddCategory} />}
         {deletingProduct && isInventoryManager && <DeleteConfirmModal product={deletingProduct}

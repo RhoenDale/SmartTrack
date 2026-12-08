@@ -42,7 +42,32 @@ class TransactionController extends Controller
         $sql .= ' ORDER BY t.transacted_at DESC';
 
         $rows = DB::select($sql, $params);
-        return $this->json(array_map(fn($r) => InventoryService::formatTransaction((array)$r), $rows));
+
+        // Bulk-fetch transaction_batches for all sale transactions in one query,
+        // then group by transaction_id to avoid N+1 queries.
+        $txIds = array_values(array_filter(
+            array_map(fn($r) => ((array)$r)['type'] === 'sale' ? ((array)$r)['id'] : null, $rows)
+        ));
+        $batchesByTxId = [];
+        if (!empty($txIds)) {
+            $placeholders = implode(',', array_fill(0, count($txIds), '?'));
+            $batchRows = DB::select(
+                "SELECT transaction_id, batch_id, expiry_date, qty FROM transaction_batches WHERE transaction_id IN ({$placeholders})",
+                $txIds
+            );
+            foreach ($batchRows as $b) {
+                $batchesByTxId[$b->transaction_id][] = [
+                    'batchId' => $b->batch_id,
+                    'expiry'  => $b->expiry_date ?? null,
+                    'qty'     => (int)$b->qty,
+                ];
+            }
+        }
+
+        return $this->json(array_map(
+            fn($r) => InventoryService::formatTransaction((array)$r, $batchesByTxId[((array)$r)['id']] ?? null),
+            $rows
+        ));
     }
 
     /* ── GET /transactions/export ───────────────────────────────────────── */
