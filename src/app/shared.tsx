@@ -3131,15 +3131,15 @@ export function InvoiceModal({ tx, settings, inventory, onClose }: {
     if (!win) return;
     win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Receipt ${tx.id}</title>
     <style>
-      @page{size:80mm auto;margin:0;}
+      @page{size:58mm auto;margin:0;}
       body{margin:0;padding:4mm;background:#fff;font-family:'Courier New',monospace;font-size:12px;color:#000;}
-      .receipt{width:72mm;margin:0 auto;}
+      .receipt{width:48mm;margin:0 auto;}
       .center{text-align:center;} .bold{font-weight:bold;} .right{text-align:right;}
       .dashes{border-top:1px dashed #000;margin:6px 0;}
       .row{display:flex;justify-content:space-between;gap:6px;margin:2px 0;}
       .item-name{font-weight:bold;overflow-wrap:anywhere;}
       .small{font-size:10px;}
-      @media print{body{margin:0;padding:0;}.receipt{width:72mm;}}
+      @media print{body{margin:0;padding:0;}.receipt{width:48mm;}}
     </style></head><body>
     <div class="receipt">
       ${businessName ? `<div class="center bold" style="font-size:14px;">${escapeReceiptHtml(businessName)}</div>` : ""}
