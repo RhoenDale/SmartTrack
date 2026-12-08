@@ -4085,8 +4085,23 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
                   >
                     <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextMode = !darkMode;
+                      setDarkMode(nextMode);
+                      showHubToast(nextMode ? "Dark mode enabled" : "Light mode enabled", "info");
+                    }}
+                    aria-label={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                    title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                    className="relative w-9 h-9 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/50 rounded-xl transition-all"
+                  >
+                    {darkMode ? <Sun size={16} className="text-amber-400" /> : <Moon size={16} />}
+                  </button>
                   <div className="relative">
                     <button type="button" onClick={() => setShowNotifications(v => !v)}
+                      aria-label="Notifications"
+                      title="Notifications"
                       className="relative w-9 h-9 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/50 rounded-xl transition-all">
                       <Bell size={16} />
                       {unreadCount > 0 && <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-red-500 rounded-full text-[9px] text-white flex items-center justify-center font-bold leading-none">{unreadCount}</span>}
@@ -4273,13 +4288,27 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
                     <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} />
                     <span className="hidden xl:inline">Refresh</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextMode = !darkMode;
+                      setDarkMode(nextMode);
+                      showHubToast(nextMode ? "Dark mode enabled" : "Light mode enabled", "info");
+                    }}
+                    aria-label={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                    title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
+                  >
+                    {darkMode ? <Sun size={15} className="text-amber-400" /> : <Moon size={15} />}
+                    <span className="hidden xl:inline">{darkMode ? "Light" : "Dark"}</span>
+                  </button>
                   <div className="relative">
                     <button type="button" onClick={() => setShowNotifications(v => !v)}
-                      aria-label="Alerts and Notifications"
-                      title="Alerts and Notifications"
+                      aria-label="Notifications"
+                      title="Notifications"
                       className="relative inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors">
                       <Bell size={15} />
-                      <span className="hidden lg:inline">Alerts</span>
+                      <span className="hidden lg:inline">Notifications</span>
                       {unreadCount > 0 && <span className="inline-flex min-w-[16px] h-4 px-1 bg-red-500 rounded-full text-[9px] text-white items-center justify-center font-bold leading-none">{unreadCount}</span>}
                     </button>
                     {showNotifications && (
