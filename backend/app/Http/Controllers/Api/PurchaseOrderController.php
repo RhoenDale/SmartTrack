@@ -42,7 +42,7 @@ class PurchaseOrderController extends Controller
     /* ── GET /purchase-orders/performance ────────────────────────────────── */
     public function performance(Request $request)
     {
-        $this->requireRole($request, InventoryService::INV_ROLES);
+        $this->requireRole($request, InventoryService::ALL_ROLES);
         $err = $this->requireSchema();
         if ($err) return $err;
 
@@ -83,7 +83,7 @@ class PurchaseOrderController extends Controller
     /* ── GET /purchase-orders ────────────────────────────────────────────── */
     public function index(Request $request)
     {
-        $this->requireRole($request, InventoryService::INV_ROLES);
+        $this->requireRole($request, InventoryService::ALL_ROLES);
         $err = $this->requireSchema();
         if ($err) return $err;
 

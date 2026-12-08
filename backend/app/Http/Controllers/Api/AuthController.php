@@ -27,7 +27,7 @@ class AuthController extends Controller
         }
 
         if ($user->status !== 'active') {
-            return response()->json(['error' => 'account_inactive'], 403);
+            return response()->json(['error' => 'account_inactive'], 404);
         }
 
         if (!password_verify($data['password'], $user->password)) {

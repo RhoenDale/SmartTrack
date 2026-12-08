@@ -25,7 +25,7 @@ switch ($method . ':' . ($id ?? '')) {
         }
 
         if ($user['status'] !== 'active') {
-            json_response(['error' => 'account_inactive'], 403);
+            json_response(['error' => 'account_inactive'], 404);
         }
 
         if (!password_verify($data['password'], $user['password'])) {

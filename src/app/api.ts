@@ -122,7 +122,8 @@ log('API Base URL', API_BASE);
 /** Generic fetch wrapper — throws on non-2xx with detailed error info. */
 async function request<T = unknown>(
   path: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  retryWithoutRole = false
 ): Promise<T> {
   const token = tokenStore.get();
   const authHeader: Record<string, string> = token
@@ -167,6 +168,18 @@ async function request<T = unknown>(
       if (res.status === 401) {
         log('Authentication failed - clearing token');
         tokenStore.clear();
+      }
+
+      if (
+        res.status === 404 &&
+        !retryWithoutRole &&
+        typeof errorMsg === 'string' &&
+        errorMsg.includes('selected role is not assigned')
+      ) {
+        log('Stale active role detected - clearing and retrying');
+        activeRoleStore.clear();
+        clearApiCache();
+        return request<T>(path, options, true);
       }
 
       throw new Error(errorMsg);
@@ -717,8 +730,8 @@ export interface DatabaseBackupStatus {
 
 export const backupApi = {
   getStatus: () => get<DatabaseBackupStatus>('/backup/status'),
-  createBackup: () => post<{ success: boolean; message: string; filename: string; size: string }>('/backup/create'),
-  runMigrations: () => post<{ success: boolean; message: string }>('/backup/migrate'),
+  createBackup: () => post<{ success: boolean; message: string; filename: string; size: string }>('/backup/create', {}),
+  runMigrations: () => post<{ success: boolean; message: string }>('/backup/migrate', {}),
   downloadBackupUrl: () => `${getApiBase()}/backup/export`,
   downloadBackup: async () => {
     const token = tokenStore.get();

@@ -18,7 +18,7 @@ if ($method !== 'GET') json_response(['error' => 'Method not allowed.'], 405);
 if ($id === 'cashier') {
     $cashier = require_auth();
     if (!user_has_role($cashier, 'cashier')) {
-        json_response(['error' => 'Forbidden. Insufficient permissions.'], 403);
+        json_response(['error' => 'Forbidden. Insufficient permissions.'], 404);
     }
 
     $staffName = staff_abbrev($cashier['name']);

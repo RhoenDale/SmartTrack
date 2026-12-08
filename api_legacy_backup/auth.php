@@ -90,7 +90,7 @@ function attach_user_roles(array $user): array {
     if ($activeRole !== '') {
         if (!in_array($activeRole, $user['roles'], true)) {
             $GLOBALS['smarttrack_activity_actor'] = $user;
-            json_response(['error' => 'The selected role is not assigned to this account. Please sign in again and choose an assigned role.'], 403);
+            json_response(['error' => 'The selected role is not assigned to this account. Please sign in again and choose an assigned role.'], 404);
         }
         $user['active_role'] = $activeRole;
         $user['role'] = $activeRole;
@@ -172,7 +172,7 @@ function require_auth(): array {
 function require_role(array $roles): void {
     $user = require_auth();
     if (!user_has_role($user, $roles)) {
-        json_response(['error' => 'Forbidden. Insufficient permissions.'], 403);
+        json_response(['error' => 'Forbidden. Insufficient permissions.'], 404);
     }
 }
 

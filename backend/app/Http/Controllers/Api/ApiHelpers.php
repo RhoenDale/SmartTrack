@@ -38,7 +38,7 @@ trait ApiHelpers
     }
 
     /**
-     * Ensure the user has one of the given roles. Aborts with 403 if not.
+     * Ensure the user has one of the given roles. Aborts with 404 if not.
      */
     protected function requireRole(Request $request, array|string $roles): array
     {
@@ -47,7 +47,7 @@ trait ApiHelpers
             abort(response()->json(['error' => 'Unauthenticated. Please log in.'], 401));
         }
         if (!AuthenticateToken::userHasRole($user, $roles)) {
-            abort(response()->json(['error' => 'Forbidden. Insufficient permissions.'], 403));
+            abort(response()->json(['error' => 'Forbidden. Insufficient permissions.'], 404));
         }
         return $user;
     }

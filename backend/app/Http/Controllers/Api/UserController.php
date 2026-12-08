@@ -46,7 +46,7 @@ class UserController extends Controller
         }
         foreach ($roles as $role) {
             if (!in_array($role, $allowedRoles, true)) {
-                return abort(response()->json(['error' => 'You are not allowed to assign one or more selected roles.'], 403));
+                return abort(response()->json(['error' => 'You are not allowed to assign one or more selected roles.'], 404));
             }
         }
         return $roles;
@@ -83,7 +83,7 @@ class UserController extends Controller
         $target = DB::selectOne('SELECT id, role FROM users WHERE id = ?', [$id]);
         if (!$target) return $this->json(['error' => 'User not found.'], 404);
         if (!$isSelf && !AuthenticateToken::userHasRole($authUser, 'admin/owner') && !$this->adminCanManageUser($authUser, $id, $target->role)) {
-            return $this->json(['error' => 'Admins can only change passwords for cashiers and inventory managers.'], 403);
+            return $this->json(['error' => 'Admins can only change passwords for cashiers and inventory managers.'], 404);
         }
         $data = $this->body($request);
         $this->requireFields($data, ['password']);
@@ -98,11 +98,11 @@ class UserController extends Controller
     public function resetPassword(Request $request, string $id)
     {
         $authUser = $this->requireRole($request, ['admin/owner', 'admin']);
-        if ($authUser['id'] === $id) return $this->json(['error' => 'Use the change-password form to update your own password.'], 403);
+        if ($authUser['id'] === $id) return $this->json(['error' => 'Use the change-password form to update your own password.'], 404);
         $tu = DB::selectOne('SELECT role FROM users WHERE id = ?', [$id]);
         if (!$tu) return $this->json(['error' => 'User not found.'], 404);
         if (!AuthenticateToken::userHasRole($authUser, 'admin/owner') && !$this->adminCanManageUser($authUser, $id, $tu->role)) {
-            return $this->json(['error' => 'Admins can only reset passwords for cashiers and inventory managers.'], 403);
+            return $this->json(['error' => 'Admins can only reset passwords for cashiers and inventory managers.'], 404);
         }
         DB::update('UPDATE users SET password = "", updated_at = NOW() WHERE id = ?', [$id]);
         return $this->json(['message' => 'Password has been reset. User must set a new password.']);
@@ -117,7 +117,7 @@ class UserController extends Controller
         if (!$target) return $this->json(['error' => 'User not found in recycle bin.'], 404);
         $authUser = $this->user($request);
         if (!AuthenticateToken::userHasRole($authUser, 'admin/owner') && !$this->adminCanManageUser($authUser, $id, $target->role)) {
-            return $this->json(['error' => 'Admins can only restore cashiers and inventory managers.'], 403);
+            return $this->json(['error' => 'Admins can only restore cashiers and inventory managers.'], 404);
         }
         DB::update("UPDATE users SET deleted_at = NULL, deleted_by = NULL, delete_note = NULL, status = 'inactive', updated_at = NOW() WHERE id = ?", [$id]);
         return $this->json(['message' => 'User restored. Status is inactive — activate when ready.']);
@@ -167,7 +167,7 @@ class UserController extends Controller
     {
         $authUser = $this->user($request);
         if (!$authUser || $authUser['id'] !== $id) {
-            return $this->json(['error' => 'You can only remove roles from your own account.'], 403);
+            return $this->json(['error' => 'You can only remove roles from your own account.'], 404);
         }
         if (!$this->userRolesEnabled()) {
             return $this->json(['error' => 'Multiple-role migration is required. Apply api/migrations/add_multiple_roles_per_user.sql.'], 503);
@@ -230,13 +230,13 @@ class UserController extends Controller
         $isSelf = $authUser && $authUser['id'] === $id;
         $isAdmin = AuthenticateToken::userHasRole($authUser, ['admin/owner', 'admin']);
         if (!$isSelf && !$isAdmin) {
-            return $this->json(['error' => 'Forbidden: insufficient permissions.'], 403);
+            return $this->json(['error' => 'Forbidden: insufficient permissions.'], 404);
         }
 
         $current = DB::selectOne('SELECT id, role FROM users WHERE id = ?', [$id]);
         if (!$current) return $this->json(['error' => 'User not found.'], 404);
         if ($isAdmin && !$isSelf && !AuthenticateToken::userHasRole($authUser, 'admin/owner') && !$this->adminCanManageUser($authUser, $id, $current->role)) {
-            return $this->json(['error' => 'Admins can only manage cashiers and inventory managers.'], 403);
+            return $this->json(['error' => 'Admins can only manage cashiers and inventory managers.'], 404);
         }
 
         $data = $this->body($request);
@@ -274,7 +274,7 @@ class UserController extends Controller
                     }
                 }
                 if (!AuthenticateToken::userHasRole($authUser, 'admin/owner') && count(array_diff($assignedRoles, ['cashier', 'inventory_manager'])) > 0) {
-                    return $this->json(['error' => 'Admins can assign only inventory manager and cashier roles.'], 403);
+                    return $this->json(['error' => 'Admins can assign only inventory manager and cashier roles.'], 404);
                 }
             }
             $initials = InventoryService::makeInitials($data['name']);
@@ -302,12 +302,12 @@ class UserController extends Controller
     public function destroy(Request $request, string $id)
     {
         $authUser = $this->requireRole($request, ['admin/owner', 'admin']);
-        if ($authUser && $authUser['id'] === $id) return $this->json(['error' => 'You cannot delete your own account.'], 403);
+        if ($authUser && $authUser['id'] === $id) return $this->json(['error' => 'You cannot delete your own account.'], 404);
         $cond = $this->softDeleteEnabled() ? ' AND deleted_at IS NULL' : '';
         $target = DB::selectOne('SELECT id, role FROM users WHERE id = ?' . $cond, [$id]);
         if (!$target) return $this->json(['error' => 'User not found.'], 404);
         if (!AuthenticateToken::userHasRole($authUser, 'admin/owner') && !$this->adminCanManageUser($authUser, $id, $target->role)) {
-            return $this->json(['error' => 'Admins can only delete cashiers and inventory managers.'], 403);
+            return $this->json(['error' => 'Admins can only delete cashiers and inventory managers.'], 404);
         }
         if ($this->softDeleteEnabled()) {
             $note = $this->body($request)['note'] ?? null;

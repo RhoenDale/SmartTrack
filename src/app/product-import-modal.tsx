@@ -21,7 +21,7 @@ interface ParsedProductRow {
 const SAMPLE_CSV_CONTENT = `Barcode,Medicine Name,Category,Supplier,Cost Price,Selling Price,Stock,Reorder Point,Expiry Date,Unit
 4800016624018,Paracetamol 500mg Tablet,Analgesic,Unilab,2.50,4.00,150,50,2027-12-31,tablet
 4800016624025,Amoxicillin 500mg Capsule,Antibiotic,Unilab,6.00,9.50,100,30,2027-06-30,capsule
-4800016624032,Vitamin C + Zinc 500mg,Vitamins,Bayer,4.00,6.50,200,40,2028-01-15,capsule
+4800016624042,Vitamin C + Zinc 500mg,Vitamins,Bayer,4.00,6.50,200,40,2028-01-15,capsule
 4800016624049,Mefenamic Acid 500mg Capsule,Pain Relief,United Laboratories,3.80,6.00,120,40,2027-10-31,capsule
 4800016624056,Cetirizine 10mg Tablet,Anti-allergy,Pfizer,5.20,8.00,80,25,2027-09-30,tablet`;
 

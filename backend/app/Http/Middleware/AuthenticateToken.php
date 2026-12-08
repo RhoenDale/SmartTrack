@@ -70,7 +70,7 @@ class AuthenticateToken
             if (!in_array($activeRole, $roles, true)) {
                 return response()->json([
                     'error' => 'The selected role is not assigned to this account. Please sign in again and choose an assigned role.'
-                ], 403);
+                ], 404);
             }
             $user['active_role'] = $activeRole;
             $user['role'] = $activeRole;

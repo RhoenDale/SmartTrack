@@ -50,7 +50,7 @@ function user_roles_from_request(array $data, array $allowedRoles): array {
     }
     foreach ($roles as $role) {
         if (!in_array($role, $allowedRoles, true)) {
-            json_response(['error' => 'You are not allowed to assign one or more selected roles.'], 403);
+            json_response(['error' => 'You are not allowed to assign one or more selected roles.'], 404);
         }
     }
     return $roles;
@@ -85,7 +85,7 @@ if ($id && $id !== 'deleted' && $sub === 'password' && $method === 'PUT') {
     $target = $targetStmt->fetch();
     if (!$target) json_response(['error' => 'User not found.'], 404);
     if (!$isSelf && !admin_can_manage_user($authUser, $id, $target['role'])) {
-        json_response(['error' => 'Admins can only change passwords for cashiers and inventory managers.'], 403);
+        json_response(['error' => 'Admins can only change passwords for cashiers and inventory managers.'], 404);
     }
     $data = body();
     require_fields($data, ['password']);
@@ -100,13 +100,13 @@ if ($id && $id !== 'deleted' && $sub === 'password' && $method === 'PUT') {
 // POST /users/{id}/reset-password
 if ($id && $id !== 'deleted' && $sub === 'reset-password' && $method === 'POST') {
     require_role(['admin/owner', 'admin']);
-    if ($authUser['id'] === $id) json_response(['error' => 'Use the change-password form to update your own password.'], 403);
+    if ($authUser['id'] === $id) json_response(['error' => 'Use the change-password form to update your own password.'], 404);
     $t = $pdo->prepare('SELECT role FROM users WHERE id = ?');
     $t->execute([$id]);
     $tu = $t->fetch();
     if (!$tu) json_response(['error' => 'User not found.'], 404);
     if (!admin_can_manage_user($authUser, $id, $tu['role'])) {
-        json_response(['error' => 'Admins can only reset passwords for cashiers and inventory managers.'], 403);
+        json_response(['error' => 'Admins can only reset passwords for cashiers and inventory managers.'], 404);
     }
     $pdo->prepare('UPDATE users SET password = "", updated_at = NOW() WHERE id = ?')->execute([$id]);
     json_response(['message' => 'Password has been reset. User must set a new password.']);
@@ -121,7 +121,7 @@ if ($id && $id !== 'deleted' && $sub === 'restore' && $method === 'POST') {
     $target = $t->fetch();
     if (!$target) json_response(['error' => 'User not found in recycle bin.'], 404);
     if (!admin_can_manage_user($authUser, $id, $target['role'])) {
-        json_response(['error' => 'Admins can only restore cashiers and inventory managers.'], 403);
+        json_response(['error' => 'Admins can only restore cashiers and inventory managers.'], 404);
     }
     $pdo->prepare('UPDATE users SET deleted_at = NULL, deleted_by = NULL, delete_note = NULL, status = \'inactive\', updated_at = NOW() WHERE id = ?')
         ->execute([$id]);
@@ -171,7 +171,7 @@ if ($method === 'GET' && $id === 'deleted') {
 // DELETE /users/{id}/roles — remove one role from the signed-in user's account
 if ($id && $sub === 'roles' && $method === 'DELETE') {
     if (!$authUser || $authUser['id'] !== $id) {
-        json_response(['error' => 'You can only remove roles from your own account.'], 403);
+        json_response(['error' => 'You can only remove roles from your own account.'], 404);
     }
     if (!user_roles_enabled($pdo)) {
         json_response(['error' => 'Multiple-role migration is required. Apply api/migrations/add_multiple_roles_per_user.sql.'], 503);
@@ -239,14 +239,14 @@ if ($id && $id !== 'deleted') {
     if ($method === 'PUT') {
         $isSelf  = $authUser && $authUser['id'] === $id;
         $isAdmin = user_has_role($authUser ?? [], ['admin/owner', 'admin']);
-        if (!$isSelf && !$isAdmin) json_response(['error' => 'Forbidden: insufficient permissions.'], 403);
+        if (!$isSelf && !$isAdmin) json_response(['error' => 'Forbidden: insufficient permissions.'], 404);
 
         $currentStmt = $pdo->prepare('SELECT id, role FROM users WHERE id = ?');
         $currentStmt->execute([$id]);
         $current = $currentStmt->fetch();
         if (!$current) json_response(['error' => 'User not found.'], 404);
         if ($isAdmin && !$isSelf && !admin_can_manage_user($authUser, $id, $current['role'])) {
-            json_response(['error' => 'Admins can only manage cashiers and inventory managers.'], 403);
+            json_response(['error' => 'Admins can only manage cashiers and inventory managers.'], 404);
         }
 
         $data = body();
@@ -284,7 +284,7 @@ if ($id && $id !== 'deleted') {
                     }
                 }
                 if (!user_has_role($authUser, 'admin/owner') && count(array_diff($assignedRoles, ['cashier', 'inventory_manager'])) > 0) {
-                    json_response(['error' => 'Admins can assign only inventory manager and cashier roles.'], 403);
+                    json_response(['error' => 'Admins can assign only inventory manager and cashier roles.'], 404);
                 }
             } else {
                 $assignedRoles = null;
@@ -317,13 +317,13 @@ if ($id && $id !== 'deleted') {
 
     if ($method === 'DELETE') {
         require_role(['admin/owner', 'admin']);
-        if ($authUser && $authUser['id'] === $id) json_response(['error' => 'You cannot delete your own account.'], 403);
+        if ($authUser && $authUser['id'] === $id) json_response(['error' => 'You cannot delete your own account.'], 404);
         $t = $pdo->prepare('SELECT id, role FROM users WHERE id = ?' . (soft_delete_enabled($pdo) ? ' AND deleted_at IS NULL' : ''));
         $t->execute([$id]);
         $target = $t->fetch();
         if (!$target) json_response(['error' => 'User not found.'], 404);
         if (!admin_can_manage_user($authUser, $id, $target['role'])) {
-            json_response(['error' => 'Admins can only delete cashiers and inventory managers.'], 403);
+            json_response(['error' => 'Admins can only delete cashiers and inventory managers.'], 404);
         }
         if (soft_delete_enabled($pdo)) {
             $note = body()['note'] ?? null;
