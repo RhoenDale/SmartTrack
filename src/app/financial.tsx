@@ -2,11 +2,11 @@ import { memo, useState, useEffect, useMemo, useCallback } from "react";
 import {
   DollarSign, TrendingUp, TrendingDown, ShoppingCart,
   RotateCcw, Wrench, ChevronLeft, ChevronRight,
-  Download, RefreshCw, Calendar, Users, BarChart3,
+  Download, Calendar, Users, BarChart3,
   ArrowUpRight, Printer, Clock, ChevronUp, ChevronDown,
 } from "lucide-react";
 import { financialApi, clearApiCache } from "./api";
-import { fmt, SvgAreaChart, InfoTip, TablePager, ConfirmDialog, SegmentedTabs, AnimatedMetricText } from "./shared";
+import { fmt, SvgAreaChart, InfoTip, TablePager, ConfirmDialog, SegmentedTabs, AnimatedMetricText, useGlobalRefresh } from "./shared";
 import type { AuthUser } from "./data";
 
 // ─── Types mirroring financialApi return shapes ───────────────────────────────
@@ -86,7 +86,6 @@ function FinancialPage({ user, showToast }: { user: AuthUser; showToast?: (msg: 
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo]     = useState("");
   const [loading, setLoading]   = useState(() => !financialApi.peekSummary("", ""));
-  const [refreshing, setRefreshing] = useState(false);
 
   // Data state
   const [summary,   setSummary]   = useState<Summary | null>(() => (financialApi.peekSummary("", "") as Summary | undefined) ?? null);
@@ -224,17 +223,16 @@ function FinancialPage({ user, showToast }: { user: AuthUser; showToast?: (msg: 
     setIncomePage(1);
   }, [dateFrom, dateTo, loadIncome]);
 
-  const handleRefresh = async () => {
+  // Reload when the top-bar Refresh button is pressed
+  useGlobalRefresh(() => {
     clearApiCache();
-    setRefreshing(true);
-    await Promise.all([
+    void Promise.all([
       loadOverview(dateFrom, dateTo),
       loadBreakdown(dateFrom, dateTo),
       loadIncome(dateFrom, dateTo),
+      ...(tab === "ledger" ? [loadLedger(dateFrom, dateTo, ledgerType, ledgerPage)] : []),
     ]);
-    if (tab === "ledger") await loadLedger(dateFrom, dateTo, ledgerType, ledgerPage);
-    setRefreshing(false);
-  };
+  });
 
   // ── Chart data ───────────────────────────────────────────────────────────────
   // Daily chart — last 14 days for readability in the chart
@@ -322,10 +320,6 @@ function FinancialPage({ user, showToast }: { user: AuthUser; showToast?: (msg: 
           </p>
         </div>
         <div className="flex items-center gap-2 no-print">
-          <button onClick={handleRefresh} disabled={refreshing}
-            className="flex items-center gap-1.5 px-3 py-1.5 border border-border/80 bg-card rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors duration-150 shadow-2xs disabled:opacity-50">
-            <RefreshCw size={12} className={refreshing ? "animate-spin" : ""} /> Refresh
-          </button>
           <button onClick={() => setConfirmExportCsv(true)}
             className="flex items-center gap-1.5 px-3 py-1.5 border border-border/80 bg-card rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors duration-150 shadow-2xs"
             title="Download full financial ledger as CSV">

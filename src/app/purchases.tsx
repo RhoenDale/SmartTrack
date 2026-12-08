@@ -1,9 +1,9 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Ban, CalendarDays, ChevronDown, ChevronUp, PackageCheck, Pencil, Plus, RefreshCw, Search, Truck, X } from "lucide-react";
+import { Ban, CalendarDays, ChevronDown, ChevronUp, PackageCheck, Pencil, Plus, Search, Truck, X } from "lucide-react";
 import { clearApiCache, productsApi, purchaseOrdersApi, type PurchaseOrder, type SupplierPerformance } from "./api";
 import { hasUserRole, type Product } from "./data";
-import { InfoTip, TablePager, ConfirmDialog, SegmentedTabs } from "./shared";
+import { InfoTip, TablePager, ConfirmDialog, SegmentedTabs, useGlobalRefresh } from "./shared";
 
 type DraftLine = { productId: string; productName: string; qtyOrdered: number };
 type ReceiveDraft = { qty: string; expiry: string; cost: string };
@@ -143,6 +143,9 @@ function PurchaseOrdersPage({
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Reload when the top-bar Refresh button is pressed
+  useGlobalRefresh(() => { void handleManualRefresh(); });
 
   useEffect(() => {
     if (supplier && !suppliers.includes(supplier)) {
@@ -470,14 +473,6 @@ function PurchaseOrdersPage({
                 <Plus size={14} /> New Order
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => void handleManualRefresh()}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-muted/60 transition-colors disabled:opacity-50"
-            >
-              <RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Refresh
-            </button>
           </div>
         </div>
 

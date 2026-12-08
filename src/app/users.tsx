@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { type StaffMember, type CustomRole, ROLE_LABELS, PERMISSION_MODULES } from "./data";
 import { activityApi, rolesApi, usersApi, productsApi, type ActivityLogEntry, type DeletedUser, type DeletedProduct } from "./api";
-import { UserInfoModal, InfoTip, TablePager, ConfirmDialog, SegmentedTabs } from "./shared";
+import { UserInfoModal, InfoTip, TablePager, ConfirmDialog, SegmentedTabs, useGlobalRefresh } from "./shared";
 import { appendLog } from "./activity";
 export { appendLog } from "./activity";
 
@@ -416,6 +416,7 @@ export const ActivityLogPanel = memo(function ActivityLogPanel({ isAdmin = true 
   useEffect(() => {
     void loadLogs();
   }, [loadLogs]);
+  useGlobalRefresh(() => { void loadLogs(); });
 
   const filteredLog = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -453,10 +454,6 @@ export const ActivityLogPanel = memo(function ActivityLogPanel({ isAdmin = true 
               </p>
             </div>
           </div>
-          <button type="button" onClick={() => void loadLogs()} disabled={loading}
-            className="inline-flex flex-shrink-0 items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted/60 disabled:opacity-50">
-            <RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Refresh
-          </button>
         </header>
 
         <section className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card/80 p-3 shadow-sm sm:flex-row sm:items-center">
@@ -637,6 +634,7 @@ export const RecycleBinPanel = memo(function RecycleBinPanel({
   }, [isAdmin]);
 
   useEffect(() => { void load(); }, [load]);
+  useGlobalRefresh(() => { void load(); });
 
   const { allItems, expired } = useMemo(() => {
     const combined = [...deletedUsers, ...deletedProducts];
@@ -731,10 +729,6 @@ export const RecycleBinPanel = memo(function RecycleBinPanel({
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => void load()} disabled={loading}
-              className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted/60 disabled:opacity-50">
-              <RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Refresh
-            </button>
             {isOwner && expired.length > 0 && (
               <button type="button" onClick={() => setConfirmPurgeAll(true)}
                 className="inline-flex items-center gap-2 rounded-full border border-rose-500/20 bg-rose-500/10 px-3.5 py-2 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-500/15 dark:text-rose-400">

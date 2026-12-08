@@ -1712,7 +1712,10 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
 
   const handleRefresh = () => {
     setShowNotifications(false);
-    loadAll(false);
+    // loadAll clears the API cache synchronously before its first await,
+    // so pages listening to the global refresh event will refetch fresh data.
+    void loadAll(false);
+    window.dispatchEvent(new Event("smarttrack:refresh"));
   };
 
   const handleToggleFullScreen = async () => {

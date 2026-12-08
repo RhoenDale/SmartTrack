@@ -1124,6 +1124,19 @@ function formatNotificationTime(value: string): string {
   return value;
 }
 
+/** Global top-bar Refresh event — pages with their own API data subscribe to this. */
+export const GLOBAL_REFRESH_EVENT = "smarttrack:refresh";
+
+export function useGlobalRefresh(callback: () => void) {
+  const callbackRef = useRef(callback);
+  callbackRef.current = callback;
+  useEffect(() => {
+    const handler = () => callbackRef.current();
+    window.addEventListener(GLOBAL_REFRESH_EVENT, handler);
+    return () => window.removeEventListener(GLOBAL_REFRESH_EVENT, handler);
+  }, []);
+}
+
 export function NotificationPanel({
   notifs, onMarkAll, onMarkOne, onNotificationClick, onNotificationHover, productMap, onClose,
 }: {

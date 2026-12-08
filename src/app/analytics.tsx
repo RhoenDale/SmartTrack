@@ -40,7 +40,7 @@ import {
   getMonthlyDemand, computeSMA, estimateEOQ,
   type Product, type Transaction,
 } from "./data";
-import { fmt, StockBadge, InfoTip, ConfirmDialog, SegmentedTabs } from "./shared";
+import { fmt, StockBadge, InfoTip, ConfirmDialog, SegmentedTabs, useGlobalRefresh } from "./shared";
 import { analyticsApi, purchaseOrdersApi, type PurchaseOrder, type SupplierPerformance } from "./api";
 
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
@@ -1850,6 +1850,10 @@ const AnalyticsPage = memo(function AnalyticsPage({
     return inventory;
   }, [inventory, scope]);
 
+  // Bumped by the top-bar Refresh button so SMA forecast + supplier data refetch
+  const [refreshTick, setRefreshTick] = useState(0);
+  useGlobalRefresh(() => setRefreshTick(t => t + 1));
+
   useEffect(() => {
     let active = true;
     const cached = analyticsApi.peekSma(scopeFilter);
@@ -1864,7 +1868,7 @@ const AnalyticsPage = memo(function AnalyticsPage({
       .catch(error => console.error("Analytics chart load failed:", error))
       .finally(() => { if (active) setSmaLoading(false); });
     return () => { active = false; };
-  }, [scopeFilter]);
+  }, [scopeFilter, refreshTick]);
 
   useEffect(() => {
     let active = true;
@@ -1881,7 +1885,7 @@ const AnalyticsPage = memo(function AnalyticsPage({
       if (performanceResult.status === "fulfilled") setSupplierPerformance(performanceResult.value);
     });
     return () => { active = false; };
-  }, []);
+  }, [refreshTick]);
 
   useEffect(() => {
     let active = true;
