@@ -109,11 +109,13 @@ function SplitVectorBackdrop() {
             <stop offset="100%" stopColor="#1d4ed8" />
           </linearGradient>
 
-          {/* Soft ambient edge glow replacing heavy feDropShadow */}
-          <linearGradient id="spineEdgeShadow" x1="0%" y1="50%" x2="100%" y2="50%">
-            <stop offset="0%" stopColor="#020817" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#020817" stopOpacity="0" />
-          </linearGradient>
+          {/* Silky feathered shadow along the sweeping S-curve */}
+          <filter id="waveSoftShadow" x="-10%" y="-10%" width="130%" height="120%">
+            <feGaussianBlur stdDeviation="16" />
+          </filter>
+          <filter id="spineSoftGlow" x="-10%" y="-10%" width="130%" height="120%">
+            <feGaussianBlur stdDeviation="4" />
+          </filter>
 
           {/* Luminous glowing sky spine highlight along the curve */}
           <linearGradient id="spineSkyGlow" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -146,12 +148,14 @@ function SplitVectorBackdrop() {
           </clipPath>
         </defs>
 
-        {/* Soft edge halo along S-curve (zero SVG filter passes) */}
+        {/* Soft feathered oceanic drop shadow along S-curve */}
         <path
           d="M 1150 0 C 1085 280 960 650 1030 1080"
           fill="none"
-          stroke="rgba(2, 8, 23, 0.14)"
-          strokeWidth="36"
+          stroke="rgba(12, 33, 77, 0.22)"
+          strokeWidth="18"
+          transform="translate(6, 0)"
+          filter="url(#waveSoftShadow)"
         />
 
         {/* Primary sweeping S-curve covering the left side */}
@@ -173,14 +177,15 @@ function SplitVectorBackdrop() {
         <path
           d="M 1150 0 C 1085 280 960 650 1030 1080"
           fill="none"
-          stroke="rgba(96, 165, 250, 0.22)"
-          strokeWidth="12"
+          stroke="rgba(96, 165, 250, 0.32)"
+          strokeWidth="8"
+          filter="url(#spineSoftGlow)"
         />
         <path
           d="M 1150 0 C 1085 280 960 650 1030 1080"
           fill="none"
           stroke="url(#spineSkyGlow)"
-          strokeWidth="3.5"
+          strokeWidth="2.5"
         />
       </svg>
     </div>

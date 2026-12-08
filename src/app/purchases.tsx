@@ -42,6 +42,7 @@ function PurchaseOrdersPage({
   const [loading, setLoading] = useState(() => !(purchaseOrdersApi.peekList() && purchaseOrdersApi.peekPerformance()));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [modalError, setModalError] = useState("");
   const [notice, setNotice] = useState("");
 
   const canModify = hasUserRole({ roles: userRoles }, "inventory_manager");
@@ -155,41 +156,47 @@ function PurchaseOrdersPage({
     }
   }, [supplier, suppliers]);
 
+  useEffect(() => {
+    if (!showCreateModal && !receivingOrder && !editingOrder) {
+      setModalError("");
+    }
+  }, [showCreateModal, receivingOrder, editingOrder]);
+
   // ── Create-order helpers ──────────────────────────────────────────────────
   const addDraftLine = () => {
     const selected = supplierProducts.find((product) => product.id === productId);
     const quantity = Number(qtyOrdered);
     if (!selected) {
-      setError("Choose a product before adding it to the order.");
+      setModalError("Choose a product before adding it to the order.");
       return;
     }
     if (!Number.isInteger(quantity) || quantity < 1) {
-      setError("Enter a whole quantity greater than zero.");
+      setModalError("Enter a whole quantity greater than zero.");
       return;
     }
     if (draftLines.some((line) => line.productId === selected.id)) {
-      setError("This product is already on the order.");
+      setModalError("This product is already on the order.");
       return;
     }
     setDraftLines((lines) => [...lines, { productId: selected.id, productName: selected.name, qtyOrdered: quantity }]);
     setProductId("");
     setQtyOrdered("");
-    setError("");
+    setModalError("");
   };
 
   const createOrder = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!supplier || !orderedAt || draftLines.length === 0) {
-      setError("Choose a supplier, order date, and at least one product.");
+      setModalError("Choose a supplier, order date, and at least one product.");
       return;
     }
-    setError("");
+    setModalError("");
     setReviewingOrder(true);
   };
 
   const confirmCreateOrder = async () => {
     setSaving(true);
-    setError("");
+    setModalError("");
     setNotice("");
     try {
       await purchaseOrdersApi.create({
@@ -206,7 +213,7 @@ function PurchaseOrdersPage({
       setShowCreateModal(false);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create the purchase order.");
+      setModalError(err instanceof Error ? err.message : "Could not create the purchase order.");
     } finally {
       setSaving(false);
     }
@@ -215,11 +222,11 @@ function PurchaseOrdersPage({
   const saveSupplierLink = async () => {
     const name = supplierNameDraft.trim();
     if (!name || !supplierProductId) {
-      setError("Enter the supplier name and choose a product to link.");
+      setModalError("Enter the supplier name and choose a product to link.");
       return;
     }
     setSaving(true);
-    setError("");
+    setModalError("");
     setNotice("");
     try {
       await productsApi.setSupplier(supplierProductId, name);
@@ -228,7 +235,7 @@ function PurchaseOrdersPage({
       setNotice(`Supplier "${name}" saved. The linked product is now available for purchase orders.`);
       onInventoryChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save this supplier.");
+      setModalError(err instanceof Error ? err.message : "Could not save this supplier.");
     } finally {
       setSaving(false);
     }
@@ -243,7 +250,7 @@ function PurchaseOrdersPage({
         order.items.filter((item) => item.qtyRemaining > 0).map((item) => [item.id, { qty: "", expiry: "", cost: "" }])
       )
     );
-    setError("");
+    setModalError("");
   };
 
   const recordDelivery = async (event: React.FormEvent) => {
@@ -258,7 +265,7 @@ function PurchaseOrdersPage({
         return !Number.isInteger(qty) || qty < 1 || qty > item.qtyRemaining;
       })
     ) {
-      setError("Use whole quantities from 1 up to the remaining amount for each product.");
+      setModalError("Use whole quantities from 1 up to the remaining amount for each product.");
       return;
     }
     const items = receivingOrder.items.flatMap((item) => {
@@ -275,15 +282,15 @@ function PurchaseOrdersPage({
       ];
     });
     if (items.length === 0) {
-      setError("Enter a received quantity for at least one product.");
+      setModalError("Enter a received quantity for at least one product.");
       return;
     }
     if (items.some((item) => item.batchTotalCost !== null && (!Number.isFinite(item.batchTotalCost) || item.batchTotalCost < 0))) {
-      setError("Batch cost must be zero or greater.");
+      setModalError("Batch cost must be zero or greater.");
       return;
     }
     setSaving(true);
-    setError("");
+    setModalError("");
     try {
       await purchaseOrdersApi.receive(receivingOrder.id, { receivedAt, items });
       setReceivingOrder(null);
@@ -291,7 +298,7 @@ function PurchaseOrdersPage({
       await load();
       onInventoryChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not record this delivery.");
+      setModalError(err instanceof Error ? err.message : "Could not record this delivery.");
     } finally {
       setSaving(false);
     }
@@ -312,22 +319,22 @@ function PurchaseOrdersPage({
     );
     setEditProductId("");
     setEditQtyOrdered("");
-    setError("");
+    setModalError("");
   };
 
   const editAddDraftLine = () => {
     const selected = editSupplierProducts.find((product) => product.id === editProductId);
     const quantity = Number(editQtyOrdered);
     if (!selected) {
-      setError("Choose a product before adding it to the order.");
+      setModalError("Choose a product before adding it to the order.");
       return;
     }
     if (!Number.isInteger(quantity) || quantity < 1) {
-      setError("Enter a whole quantity greater than zero.");
+      setModalError("Enter a whole quantity greater than zero.");
       return;
     }
     if (editDraftLines.some((line) => line.productId === selected.id)) {
-      setError("This product is already on the order.");
+      setModalError("This product is already on the order.");
       return;
     }
     setEditDraftLines((lines) => [
@@ -336,21 +343,21 @@ function PurchaseOrdersPage({
     ]);
     setEditProductId("");
     setEditQtyOrdered("");
-    setError("");
+    setModalError("");
   };
 
   const confirmEditOrder = async () => {
     if (!editingOrder) return;
     if (!editSupplier || !editOrderedAt || editDraftLines.length === 0) {
-      setError("Choose a supplier, order date, and at least one product.");
+      setModalError("Choose a supplier, order date, and at least one product.");
       return;
     }
     if (editDraftLines.some((line) => !Number.isInteger(line.qtyOrdered) || line.qtyOrdered < 1)) {
-      setError("All quantities must be whole numbers greater than zero.");
+      setModalError("All quantities must be whole numbers greater than zero.");
       return;
     }
     setSaving(true);
-    setError("");
+    setModalError("");
     try {
       await purchaseOrdersApi.update(editingOrder.id, {
         supplier: editSupplier,
@@ -362,7 +369,7 @@ function PurchaseOrdersPage({
       setNotice("Purchase order updated.");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update the purchase order.");
+      setModalError(err instanceof Error ? err.message : "Could not update the purchase order.");
     } finally {
       setSaving(false);
     }
@@ -464,7 +471,7 @@ function PurchaseOrdersPage({
               <button
                 type="button"
                 onClick={() => {
-                  setError("");
+                  setModalError("");
                   setNotice("");
                   setShowCreateModal(true);
                 }}
@@ -839,9 +846,9 @@ function PurchaseOrdersPage({
           className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-2xl sm:p-6 st-modal-in"
         >
         <form onSubmit={createOrder} className="space-y-5">
-          {error && (
+          {modalError && (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-200">
-              {error}
+              {modalError}
             </p>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -860,7 +867,7 @@ function PurchaseOrdersPage({
               type="button"
               onClick={() => {
                 setShowSupplierSetup((open) => !open);
-                setError("");
+                setModalError("");
               }}
               aria-expanded={showSupplierSetup}
               className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/10 transition-colors"
@@ -1104,9 +1111,9 @@ function PurchaseOrdersPage({
               Inventory changes only when you record a delivery. You can edit or cancel this order until a delivery is
               received.
             </p>
-            {error && (
+            {modalError && (
               <p role="alert" className="mt-3 text-xs text-red-600 dark:text-red-300">
-                {error}
+                {modalError}
               </p>
             )}
             <div className="mt-4 flex justify-end gap-2">
@@ -1243,9 +1250,9 @@ function PurchaseOrdersPage({
                   );
                 })}
             </div>
-            {error && (
-              <p role="alert" className="mt-3 text-xs text-red-600">
-                {error}
+            {modalError && (
+              <p role="alert" className="mt-3 text-xs text-red-600 dark:text-red-300">
+                {modalError}
               </p>
             )}
             <div className="flex justify-end gap-2 mt-5">
@@ -1430,9 +1437,9 @@ function PurchaseOrdersPage({
               </div>
             )}
 
-            {error && (
-              <p role="alert" className="mt-3 text-xs text-red-600">
-                {error}
+            {modalError && (
+              <p role="alert" className="mt-3 text-xs text-red-600 dark:text-red-300">
+                {modalError}
               </p>
             )}
             <div className="flex justify-end gap-2 mt-5">
