@@ -241,8 +241,11 @@ const CommandAssistant = memo(function CommandAssistant({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const firstName = user.name.split(" ")[0] || "there";
+  const isAdminRole = hasUserRole(user, "admin") || hasUserRole(user, "admin/owner");
   const canSell = hasUserRole(user, "cashier");
   const canManageInventory = hasUserRole(user, "inventory_manager");
+  const canViewAnalytics = allowedPages.includes("analytics");
+  const canViewSalesLookup = isAdminRole || canSell;
 
   const { sampleProduct, sampleProductName, secondProductName } = useMemo(() => {
     const stocked = inventory.filter(p => p.stock > 0);
@@ -294,35 +297,47 @@ const CommandAssistant = memo(function CommandAssistant({
     return pairs;
   }, [messages]);
 
-  const bannerSlides: BannerSlide[] = useMemo(
-    () => [
+  const bannerSlides: BannerSlide[] = useMemo(() => {
+    const cmdExamples = [
+      canSell ? '"new sale"' : null,
+      canManageInventory ? '"add product"' : null,
+      canViewAnalytics ? '"open analytics"' : null,
+      '"open inventory"',
+      allowedPages.includes("reports") ? '"open reports"' : null,
+      allowedPages.includes("transactions") ? '"open transactions"' : null,
+    ].filter((v): v is string => Boolean(v)).slice(0, 4).join(", ");
+    const slides: BannerSlide[] = [
       {
         kind: "limit",
         text: "Commands & live records only — no medical advice or open AI chat",
       },
       {
         kind: "cmd",
-        text: `Commands: "new sale", "open analytics", "open inventory", "open reports"`,
-        cmd: allowedPages.includes("analytics") ? "open analytics" : "open inventory",
+        text: `Commands: ${cmdExamples}`,
+        cmd: canViewAnalytics ? "open analytics" : "open inventory",
       },
-      {
+    ];
+    if (isAdminRole) {
+      slides.push({
         kind: "prompt",
         text: `Lookup: How much will I earn if I sold 50 ${sampleProductName}?`,
         cmd: `how much will i earn if i sold 50 ${sampleProductName}`,
-      },
-      {
-        kind: "prompt",
-        text: `Lookup: Stock left for ${secondProductName} · Sales October`,
-        cmd: `stock ${secondProductName}`,
-      },
-      {
-        kind: "tip",
-        text: `Signed in as ${firstName} · English, Bisaya & Tagalog supported`,
-        prefill: "sales ",
-      },
-    ],
-    [sampleProductName, secondProductName, allowedPages, firstName]
-  );
+      });
+    }
+    slides.push({
+      kind: "prompt",
+      text: canViewSalesLookup
+        ? `Lookup: Stock left for ${secondProductName} · ${isAdminRole ? "Sales October" : "Sales today"}`
+        : `Lookup: Stock left for ${secondProductName} · Low stock alerts`,
+      cmd: `stock ${secondProductName}`,
+    });
+    slides.push({
+      kind: "tip",
+      text: `Signed in as ${firstName} · English, Bisaya & Tagalog supported`,
+      prefill: canViewSalesLookup ? "sales " : "stock ",
+    });
+    return slides;
+  }, [sampleProductName, secondProductName, allowedPages, firstName, isAdminRole, canSell, canManageInventory, canViewAnalytics, canViewSalesLookup]);
 
   useEffect(() => {
     setHighlightedIndex(-1);
@@ -383,7 +398,9 @@ const CommandAssistant = memo(function CommandAssistant({
       return inventory.filter(p => p.name.toLowerCase().includes(clean)).slice(0, limit);
     };
 
-    const sellPrefix = qLower.match(/(?:if i sold|if i sell|sold|sell|earn on|kung mahalin)\s*(\d*)\s*([a-z0-9\s]*)$/i);
+    const sellPrefix = isAdminRole
+      ? qLower.match(/(?:if i sold|if i sell|sold|sell|earn on|kung mahalin)\s*(\d*)\s*([a-z0-9\s]*)$/i)
+      : null;
     if (sellPrefix) {
       const qty = sellPrefix[1] || "50";
       const medTail = sellPrefix[2] ?? "";
@@ -399,7 +416,9 @@ const CommandAssistant = memo(function CommandAssistant({
       }
     }
 
-    const salesPrefix = qLower.match(/(?:sales?|halin|benta|data)\s*(?:from|for|of|in|sa|a month of)?\s*([a-z]*)$/i);
+    const salesPrefix = canViewSalesLookup
+      ? qLower.match(/(?:sales?|halin|benta|data)\s*(?:from|for|of|in|sa|a month of)?\s*([a-z]*)$/i)
+      : null;
     if (salesPrefix) {
       const tail = (salesPrefix[1] ?? "").toLowerCase();
       if (!tail) {
@@ -419,7 +438,7 @@ const CommandAssistant = memo(function CommandAssistant({
         if ("today".startsWith(tail)) pushChip({ label: "sales today", cmd: "sales today" });
         if ("yesterday".startsWith(tail)) pushChip({ label: "sales yesterday", cmd: "sales yesterday" });
       }
-    } else if (qLower.length >= 3) {
+    } else if (canViewSalesLookup && qLower.length >= 3) {
       for (const m of MONTH_LIST) {
         if (m.toLowerCase().startsWith(qLower)) {
           pushChip({ label: `sales ${m}`, cmd: `sales ${m}` });
@@ -451,46 +470,54 @@ const CommandAssistant = memo(function CommandAssistant({
     if (suggestions.length < 4 && !sellPrefix && !stockPrefix) {
       for (const p of matchProducts(qLower, 2)) {
         pushChip({ label: `stock ${p.name}`, cmd: `stock ${p.name}` });
-        pushChip({ label: `if i sold 50 ${p.name}`, cmd: `if i sold 50 ${p.name}` });
+        if (isAdminRole) {
+          pushChip({ label: `if i sold 50 ${p.name}`, cmd: `if i sold 50 ${p.name}` });
+        }
       }
     }
 
     if (suggestions.length < 4) {
-      const generalTemplates: { label: string; cmd: string; keys: string[] }[] = [
+      const generalTemplates: { label: string; cmd: string; keys: string[]; show: boolean }[] = [
         {
           label: `how much will i earn if i sold 50 ${sampleProductName}`,
           cmd: `how much will i earn if i sold 50 ${sampleProductName}`,
           keys: ["how much", "will", "earn", "if", "sold", "sell", "profit", "tubo", "ganansya", "kita"],
+          show: isAdminRole,
         },
         {
           label: "sales today",
           cmd: "sales today",
           keys: ["sales", "today", "halin", "benta", "karon", "revenue", "income", "how much"],
+          show: canViewSalesLookup,
         },
         {
           label: "sales October",
           cmd: "sales October",
           keys: ["sales", "october", "oct", "month", "data", "show"],
+          show: canViewSalesLookup,
         },
         {
           label: "low stock alerts",
           cmd: "show low stock items",
           keys: ["low stock", "alert", "critical", "out of stock", "short", "mahurot", "kulang", "which"],
+          show: true,
         },
         {
           label: "forecast next month",
           cmd: "forecast next month",
           keys: ["forecast", "predict", "next month", "demand", "sma", "sunod"],
+          show: canViewAnalytics,
         },
         {
           label: "what is FIFO / SmartTrack?",
           cmd: "what is fifo",
           keys: ["what is", "purpose", "explain", "fifo", "unsa", "para unsa", "help"],
+          show: true,
         },
       ];
 
       for (const tpl of generalTemplates) {
-        if (tpl.keys.some(k => k.includes(qLower) || qLower.includes(k))) {
+        if (tpl.show && tpl.keys.some(k => k.includes(qLower) || qLower.includes(k))) {
           pushChip({ label: tpl.label, cmd: tpl.cmd });
         }
       }
@@ -514,15 +541,16 @@ const CommandAssistant = memo(function CommandAssistant({
         showNoMatchHint: true,
         suggestions: [
           { label: "stock …", prefill: "stock " },
-          { label: "sales …", prefill: "sales " },
-          { label: "if i sold 50 …", prefill: "if i sold 50 " },
-          { label: "forecast next month", cmd: "forecast next month" },
+          ...(canViewSalesLookup ? [{ label: "sales …", prefill: "sales " }] : []),
+          ...(isAdminRole ? [{ label: "if i sold 50 …", prefill: "if i sold 50 " }] : []),
+          ...(canViewAnalytics ? [{ label: "forecast next month", cmd: "forecast next month" }] : []),
+          { label: "low stock alerts", cmd: "show low stock items" },
         ],
       };
     }
 
     return { outOfScope: false, showNoMatchHint: false, suggestions };
-  }, [query, inventory, allowedPages, canSell, canManageInventory, sampleProductName]);
+  }, [query, inventory, allowedPages, canSell, canManageInventory, isAdminRole, canViewAnalytics, canViewSalesLookup, sampleProductName]);
 
   const liveSpotlightMatches = useMemo((): SpotlightMatch[] => {
     const raw = query.trim();
@@ -552,7 +580,7 @@ const CommandAssistant = memo(function CommandAssistant({
     const medTerm = qLower
       .replace(/^(?:stock|price|how much(?: is| for)?|if i sold\s*\d*|if i sell\s*\d*|pila(?: pay)? stock(?: sa)?)\s*/i, "")
       .trim();
-    const sellQtyMatch = qLower.match(/(?:if i sold|if i sell|sell|sold)\s*(\d+)/i);
+    const sellQtyMatch = isAdminRole ? qLower.match(/(?:if i sold|if i sell|sell|sold)\s*(\d+)/i) : null;
     if (medTerm.length >= 2) {
       for (const p of inventory) {
         if (p.name.toLowerCase().includes(medTerm)) {
@@ -587,7 +615,7 @@ const CommandAssistant = memo(function CommandAssistant({
     }
 
     return out.slice(0, 6);
-  }, [query, navCommands, inventory, predictiveState.suggestions, predictiveState.outOfScope]);
+  }, [query, navCommands, inventory, predictiveState.suggestions, predictiveState.outOfScope, isAdminRole]);
 
   // Keep Escape available to close the embedded assistant without competing
   // with the app-wide search shortcut.
@@ -999,6 +1027,17 @@ const CommandAssistant = memo(function CommandAssistant({
       || q.match(/(\d+)\s+([a-z0-9\s]+)\s+(?:profit|earn|sales?|kita|tubo)/i);
 
     if (soldMatch) {
+      if (!isAdminRole) {
+        setLoading(false);
+        addMessage({
+          sender: "bot",
+          text: lang === "ceb"
+            ? "Pasensya, ang profit margin ug supplier cost simulator para ra sa Admin/Owner."
+            : "Profit margin and supplier cost simulations are restricted to Admin/Owner accounts.",
+          type: "warning",
+        });
+        return;
+      }
       const qty = parseInt(soldMatch[1], 10);
       const prodNameQuery = soldMatch[2]
         .replace(/(?:this month|next month|will i earn|would i earn|do i earn|does i earn|how much|profit|earn|revenue|sales?|margin|today|tomorrow|pilay kita|pilay halin|pilay ganansya|,|\?)/gi, "")
@@ -1273,8 +1312,9 @@ const CommandAssistant = memo(function CommandAssistant({
       type: "info",
       suggestions: [
         { label: `Stock: ${sampleProductName}`, cmd: `stock ${sampleProductName}` },
-        { label: "Sales today", cmd: "sales today" },
-        { label: "Sales October", cmd: "sales October" },
+        ...(canViewSalesLookup ? [{ label: "Sales today", cmd: "sales today" }] : []),
+        ...(isAdminRole ? [{ label: "Sales October", cmd: "sales October" }] : []),
+        ...(canViewAnalytics ? [{ label: "Demand forecast", cmd: "forecast next month" }] : []),
         { label: "Low stock items", cmd: "low stock alerts" },
         { label: "See all commands", action: () => setShowGuide(true) },
       ],
@@ -1289,24 +1329,24 @@ const CommandAssistant = memo(function CommandAssistant({
       cmd: `stock ${sampleProductName}`,
       icon: Package,
     },
-    {
-      label: "Sales Summary · October",
-      hint: "sales [month]",
-      cmd: "sales October",
+    ...(canViewSalesLookup ? [{
+      label: isAdminRole ? "Sales Summary · October" : "My Sales · Today",
+      hint: isAdminRole ? "sales [month]" : "sales today",
+      cmd: isAdminRole ? "sales October" : "sales today",
       icon: DollarSign,
-    },
-    {
+    }] : []),
+    ...(isAdminRole ? [{
       label: `Profit Simulator · 50 × ${sampleProductName}`,
       hint: "if i sold [qty]",
       cmd: `if i sold 50 ${sampleProductName}`,
       icon: TrendingUp,
-    },
-    {
+    }] : []),
+    ...(canViewAnalytics ? [{
       label: "Demand Forecast · Next Month",
       hint: "forecast",
       cmd: "forecast next month",
       icon: Calculator,
-    },
+    }] : []),
   ];
 
   if (!enabled) return null;
@@ -1369,7 +1409,13 @@ const CommandAssistant = memo(function CommandAssistant({
                 }
               }
             }}
-            placeholder="Command or lookup… (e.g. open analytics, new sale, stock amoxicillin)"
+            placeholder={
+              canSell
+                ? `Command or lookup… (e.g. new sale, open inventory, stock ${sampleProductName.toLowerCase()})`
+                : canManageInventory
+                ? `Command or lookup… (e.g. add product, open analytics, stock ${sampleProductName.toLowerCase()})`
+                : `Command or lookup… (e.g. open analytics, open financial, stock ${sampleProductName.toLowerCase()})`
+            }
             aria-label="SmartTrack Spotlight command bar"
             className={`min-w-0 flex-1 bg-transparent py-1 text-[13px] font-medium focus:outline-none ${
               isHub ? "text-white placeholder:text-white/35" : "text-foreground placeholder:text-muted-foreground"

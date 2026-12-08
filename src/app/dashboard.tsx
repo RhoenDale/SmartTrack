@@ -143,22 +143,26 @@ function useComputedData(inventory: Product[], transactions: Transaction[]) {
 const RecentTransactionsCard = memo(function RecentTransactionsCard({
   transactions,
   fullHeight = false,
+  showViewAll = true,
 }: {
   transactions: Transaction[];
   fullHeight?: boolean;
+  showViewAll?: boolean;
 }) {
   const recentTransactions = useMemo(() => groupCartTransactions(transactions).slice(0, 6), [transactions]);
   return (
     <div className={`bg-card border border-border/80 rounded-2xl overflow-hidden shadow-[0_2px_12px_-4px_rgba(13,148,136,0.06),0_1px_3px_rgba(0,0,0,0.02)] flex flex-col ${fullHeight ? "h-full" : ""}`}>
       <div className="flex items-center justify-between px-5 py-4 border-b border-border/70 bg-card/50">
         <h3 className="text-sm font-bold text-foreground">Recent Transactions</h3>
-        <button
-          type="button"
-          onClick={() => window.dispatchEvent(new CustomEvent("smarttrack:navigate", { detail: "transactions" }))}
-          className="st-chip-btn"
-        >
-          View All
-        </button>
+        {showViewAll && (
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent("smarttrack:navigate", { detail: "transactions" }))}
+            className="st-chip-btn"
+          >
+            View All
+          </button>
+        )}
       </div>
       <div className={`overflow-x-auto overflow-y-auto max-h-72 ${fullHeight ? "flex-1" : ""}`} data-table-scroll="fixed">
         <table className="w-full">
@@ -656,7 +660,7 @@ function InventoryManagerDashboard({ computed }: {
       )}
 
       {/* Recent transactions */}
-      <RecentTransactionsCard transactions={operationalTransactions} />
+      <RecentTransactionsCard transactions={operationalTransactions} showViewAll={false} />
     </>
   );
 }

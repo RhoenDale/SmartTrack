@@ -42,10 +42,23 @@ const TransactionsPage = memo(function TransactionsPage({
     return new Date(`${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}T00:00:00`);
   };
 
+  const isAdmin = hasUserRole(user, "admin") || hasUserRole(user, "admin/owner");
+  const isCashier = hasUserRole(user, "cashier");
+  const canModify = isCashier;
+
+  const visibleTransactions = useMemo(
+    () => (isAdmin ? transactions : transactions.filter(tx => tx.type !== "adjustment")),
+    [isAdmin, transactions]
+  );
+
+  useEffect(() => {
+    if (!isAdmin && typeFilter === "adjustment") setTypeFilter("all");
+  }, [isAdmin, typeFilter]);
+
   const filtered = useMemo(() => {
     const fromDate = dateFrom ? new Date(`${dateFrom}T00:00:00`) : null;
     const toDate = dateTo ? new Date(`${dateTo}T23:59:59`) : null;
-    const matchingTransactions = transactions.filter(tx => {
+    const matchingTransactions = visibleTransactions.filter(tx => {
       if (typeFilter !== "all" && tx.type !== typeFilter) return false;
       if (fromDate || toDate) {
         const txDate = parseTransactionDate(tx.date);
@@ -55,7 +68,7 @@ const TransactionsPage = memo(function TransactionsPage({
       return true;
     });
     return groupCartTransactions(matchingTransactions);
-  }, [typeFilter, transactions, dateFrom, dateTo]);
+  }, [typeFilter, visibleTransactions, dateFrom, dateTo]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / TRANSACTIONS_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -105,9 +118,19 @@ const TransactionsPage = memo(function TransactionsPage({
 
   const { salesToday, allSales, allReturns, salesTodayAmt, allSalesAmt, allReturnsAmt } = useMemo(() => {
     const today = new Date().toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" }); // "MM/DD/YYYY"
-    const groupedSales = groupCartTransactions(transactions.filter(t => t.type === "sale"));
+    const normalizeStaff = (value: string) => value.replace(/[.\s]+/g, "").toLocaleLowerCase();
+    const [firstName, ...restName] = user.name.trim().split(/\s+/);
+    const abbrevName = [firstName ? `${firstName[0]}.` : "", ...restName].join(" ");
+    const ownNames = new Set([normalizeStaff(user.name), normalizeStaff(abbrevName)]);
+    // Non-admin cashiers see their own shift KPIs rather than store-wide lifetime totals
+    const kpiSource = isAdmin
+      ? visibleTransactions
+      : visibleTransactions.filter(t =>
+          t.staffId === user.id || (!t.staffId && ownNames.has(normalizeStaff(t.staff)))
+        );
+    const groupedSales = groupCartTransactions(kpiSource.filter(t => t.type === "sale"));
     const todaySales = groupedSales.filter(t => t.date.startsWith(today));
-    const returnsList = transactions.filter(t => t.type === "return");
+    const returnsList = kpiSource.filter(t => t.type === "return");
     return {
       salesToday: todaySales,
       allSales: groupedSales,
@@ -116,10 +139,7 @@ const TransactionsPage = memo(function TransactionsPage({
       allSalesAmt: groupedSales.reduce((s, t) => s + t.amount, 0),
       allReturnsAmt: returnsList.reduce((s, t) => s + t.amount, 0),
     };
-  }, [transactions]);
-  const isAdmin = hasUserRole(user, "admin") || hasUserRole(user, "admin/owner");
-  const isCashier = hasUserRole(user, "cashier");
-  const canModify = isCashier;
+  }, [visibleTransactions, isAdmin, user.id, user.name]);
   const handleExport = () => {
     const columns = ["Transaction ID", "Product", "Qty", "Amount", "Staff", "Date", "Type", "Status"];
     const rows = filtered.map(tx => [
@@ -178,9 +198,9 @@ const TransactionsPage = memo(function TransactionsPage({
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
           {[
-            { label: "Sales Today",       val: fmt(salesTodayAmt), sub: `${salesToday.length} transaction${salesToday.length !== 1 ? "s" : ""}`,    color: "text-emerald-600 dark:text-emerald-400" },
-            { label: "All Sales",         val: fmt(allSalesAmt),   sub: `${allSales.length} total sale${allSales.length !== 1 ? "s" : ""}`,          color: "text-sky-600 dark:text-sky-400" },
-            { label: "Returns / Refunds", val: fmt(allReturnsAmt), sub: `${allReturns.length} return${allReturns.length !== 1 ? "s" : ""}`,           color: "text-orange-600 dark:text-orange-400" },
+            { label: isAdmin ? "Sales Today" : "My Sales Today",             val: fmt(salesTodayAmt), sub: `${salesToday.length} transaction${salesToday.length !== 1 ? "s" : ""}`,    color: "text-emerald-600 dark:text-emerald-400" },
+            { label: isAdmin ? "All Sales" : "My Total Sales",               val: fmt(allSalesAmt),   sub: `${allSales.length} total sale${allSales.length !== 1 ? "s" : ""}`,          color: "text-sky-600 dark:text-sky-400" },
+            { label: isAdmin ? "Returns / Refunds" : "My Returns / Refunds", val: fmt(allReturnsAmt), sub: `${allReturns.length} return${allReturns.length !== 1 ? "s" : ""}`,           color: "text-orange-600 dark:text-orange-400" },
           ].map(c => (
             <div key={c.label} className="bg-card border border-border rounded-xl p-4 shadow-sm st-card">
               <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">{c.label}</p>
@@ -208,7 +228,7 @@ const TransactionsPage = memo(function TransactionsPage({
               { id: "all", label: "All" },
               { id: "sale", label: "Sales" },
               { id: "return", label: "Returns" },
-              { id: "adjustment", label: "Adjustments" },
+              ...(isAdmin ? [{ id: "adjustment" as const, label: "Adjustments" }] : []),
             ]}
           />
           <div className="flex flex-wrap items-center gap-2">

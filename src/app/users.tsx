@@ -619,6 +619,10 @@ export const RecycleBinPanel = memo(function RecycleBinPanel({
   const isOwner = currentUserRoles.includes("admin/owner");
   const isAdmin = isOwner || currentUserRoles.includes("admin");
 
+  useEffect(() => {
+    if (!isAdmin && activeTab === "users") setActiveTab("products");
+  }, [isAdmin, activeTab]);
+
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
@@ -770,11 +774,11 @@ export const RecycleBinPanel = memo(function RecycleBinPanel({
                 label: "Products",
                 badge: <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">{deletedProducts.length}</span>,
               },
-              {
-                id: "users",
+              ...(isAdmin ? [{
+                id: "users" as const,
                 label: "Users",
                 badge: <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">{deletedUsers.length}</span>,
-              },
+              }] : []),
             ]}
           />
           <div className="flex items-center gap-3 w-full sm:w-auto">
@@ -835,6 +839,12 @@ export const RecycleBinPanel = memo(function RecycleBinPanel({
                 : daysLeft <= 7
                 ? "border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-400"
                 : "border-emerald-500/15 bg-emerald-500/5 text-emerald-700 dark:text-emerald-400";
+              const targetRoles = isUser
+                ? ((item as DeletedUser).roles ?? [(item as DeletedUser).role])
+                : [];
+              const canRestore = isUser
+                ? (isOwner || (targetRoles.length > 0 && targetRoles.every(r => ["cashier", "inventory_manager"].includes(r))))
+                : (isAdmin || currentUserRoles.includes("inventory_manager"));
               const canPurge = isUser ? isOwner : (isAdmin || currentUserRoles.includes("inventory_manager"));
               return (
                 <article key={item.id} className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-shadow hover:shadow-md">
@@ -873,14 +883,20 @@ export const RecycleBinPanel = memo(function RecycleBinPanel({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmRestore(isUser ? { kind: "user", item: item as DeletedUser } : { kind: "product", item: item as DeletedProduct })}
-                      disabled={busy !== null}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted/60 disabled:opacity-50"
-                    >
-                      <ArchiveRestore size={14} /> Put Back
-                    </button>
+                    {canRestore ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRestore(isUser ? { kind: "user", item: item as DeletedUser } : { kind: "product", item: item as DeletedProduct })}
+                        disabled={busy !== null}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted/60 disabled:opacity-50"
+                      >
+                        <ArchiveRestore size={14} /> Put Back
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-[10px] font-medium text-muted-foreground">
+                        <Lock size={10} /> Owner only
+                      </span>
+                    )}
                     {canPurge && (
                       <button
                         type="button"

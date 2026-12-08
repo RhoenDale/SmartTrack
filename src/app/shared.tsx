@@ -2531,13 +2531,16 @@ export function UserFormModal({
   }, [roles]);
 
   const availableRoleIds = React.useMemo(() => {
+    const customRoleIds = currentUserRoles.includes("admin/owner")
+      ? roles.filter(r => !r.isSystem && r.id !== "admin/owner").map(r => r.id)
+      : [];
     const assignable = currentUserRoles.includes("admin/owner")
-      ? ["admin", "inventory_manager", "cashier"]
+      ? ["admin", "inventory_manager", "cashier", ...customRoleIds]
       : ["inventory_manager", "cashier"];
     const existing = (initial?.roles ?? (initial?.role ? [initial.role] : []))
       .filter(role => role !== "admin/owner" && !assignable.includes(role));
-    return [...assignable, ...existing];
-  }, [currentUserRoles, initial]);
+    return [...new Set([...assignable, ...existing])];
+  }, [currentUserRoles, initial, roles]);
 
   const roleOptions = (
     <div className="rounded-2xl border border-border/70 bg-card divide-y divide-border/50 overflow-hidden">

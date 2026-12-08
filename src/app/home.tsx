@@ -718,10 +718,11 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
   };
   const [page, setPage] = useState<Page>(getInitialPage);
   const navigateTo = useCallback((nextPage: Page) => {
+    if (!allowedPages.includes(nextPage)) return;
     startTransition(() => {
       setPage(nextPage);
     });
-  }, []);
+  }, [allowedPages]);
 
   useEffect(() => {
     if (!allowedPages.includes(page)) return;
@@ -1343,6 +1344,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
     // Cashiers and admins can search transactions; inventory managers search products only.
     if (isCashier || isAdmin) {
       for (const tx of groupCartTransactions(transactions)) {
+        if (!isAdmin && tx.type === "adjustment") continue;
         const productNames = tx.cartItems?.map(item => item.product).join(" ") ?? "";
         if (
           tx.id.toLowerCase().includes(q) ||
@@ -1372,9 +1374,11 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
     setSearchOpen(false);
     searchInputRef.current?.blur();
     if (result.kind === "product") {
+      if (!allowedPages.includes("inventory")) return;
       setSelectedProductId(result.id);
       setPage("inventory");
     } else {
+      if (!allowedPages.includes("transactions")) return;
       setSelectedTransactionId(result.id);
       setPage("transactions");
     }
@@ -1656,9 +1660,17 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
   const activateRole = useCallback((role: string) => {
     clearApiCache();
     activeRoleStore.set(role);
+    setShowAddSale(false);
+    setShowAddProduct(false);
+    setEditingProduct(null);
+    setDeletingProduct(null);
+    setReturningTx(null);
+    setShowAddUser(false);
+    setEditingUser(null);
+    setShowDatabaseModal(false);
     onUserUpdated?.({ ...user, role: role as AuthUser["role"] });
-    navigateTo(role === "admin" || role === "admin/owner" ? "dashboard" : role === "inventory_manager" ? "inventory" : "transactions");
-  }, [user, onUserUpdated, navigateTo]);
+    setPage(role === "admin" || role === "admin/owner" ? "dashboard" : role === "inventory_manager" ? "inventory" : "transactions");
+  }, [user, onUserUpdated]);
 
   const handleRemoveOwnRole = async (role: string) => {
     setRoleActionBusy(true);
@@ -1741,68 +1753,75 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
   const handleStockAlertEditProduct = useCallback((product: Product, suggestedQty = 0) => {
     navigateTo("inventory");
     setSelectedProductId(product.id);
+    if (!isInventoryManager) return;
     setSuggestedBatchQty(suggestedQty);
     setEditingProduct(product);
-  }, [navigateTo]);
+  }, [navigateTo, isInventoryManager]);
 
-  const handleOpenAddProduct = useCallback(() => setShowAddProduct(true), []);
+  const handleOpenAddProduct = useCallback(() => {
+    if (!isInventoryManager) return;
+    setShowAddProduct(true);
+  }, [isInventoryManager]);
   const handleEditInventoryProduct = useCallback((product: Product) => {
+    if (!isInventoryManager) return;
     setSuggestedBatchQty(0);
     setEditingProduct(product);
-  }, []);
+  }, [isInventoryManager]);
   const handleReloadAll = useCallback(() => { void loadAll(false); }, [loadAll]);
   const handleGoToInventory = useCallback(() => navigateTo("inventory"), [navigateTo]);
-  const handleOpenAddSale = useCallback(() => setShowAddSale(true), []);
+  const handleOpenAddSale = useCallback(() => {
+    if (!canSell) return;
+    setShowAddSale(true);
+  }, [canSell]);
   const handleRolesChanged = useCallback(() => { rolesApi.list().then(setRoles).catch(() => {}); }, []);
   const handleCommandNavigate = useCallback((p: Page) => {
     navigateTo(p);
     setTrackHubAssistantOpen(false);
   }, [navigateTo]);
   const handleCommandOpenNewSale = useCallback(() => {
+    if (!canSell) return;
     setShowAddSale(true);
     setTrackHubAssistantOpen(false);
-  }, []);
+  }, [canSell]);
   const handleCommandOpenAddProduct = useCallback(() => {
+    if (!isInventoryManager) return;
     setShowAddProduct(true);
     setTrackHubAssistantOpen(false);
-  }, []);
+  }, [isInventoryManager]);
 
   // ── Navigation ───────────────────────────────────────────────────────────────
   const navItems = useMemo(() => {
-    if (isAdmin) {
-      return [
-        { id: "dashboard" as Page,    icon: LayoutDashboard, label: "Dashboard" },
-        { id: "inventory" as Page,    icon: Package,         label: "Inventory",    badge: lowStockCount },
-        { id: "stock-alerts" as Page, icon: BellRing,        label: "Stock Alerts", badge: totalAlertBadge },
-        { id: "transactions" as Page, icon: ShoppingCart,    label: "Transactions" },
-        { id: "analytics" as Page,    icon: BarChart2,       label: "Analytics" },
-        { id: "reports" as Page,      icon: ClipboardList,   label: "Reports" },
-        { id: "returns" as Page,      icon: ClipboardCheck,  label: "Returns & Broken" },
-        { id: "financial" as Page,    icon: Landmark,        label: "Financial" },
-        { id: "purchases" as Page,    icon: Truck,           label: "Supplier Orders" },
-        { id: "users" as Page,        icon: Users,           label: "Users" },
-      ];
-    }
-    if (isInventoryManager) {
-      return [
-        { id: "inventory" as Page,    icon: Package,         label: "Inventory",    badge: lowStockCount },
-        { id: "stock-alerts" as Page, icon: BellRing,        label: "Stock Alerts", badge: totalAlertBadge },
-        { id: "dashboard" as Page,    icon: LayoutDashboard, label: "Dashboard" },
-        { id: "analytics" as Page,    icon: BarChart2,       label: "Analytics" },
-        { id: "reports" as Page,      icon: ClipboardList,   label: "Reports" },
-        { id: "returns" as Page,      icon: ClipboardCheck,  label: "Returns & Broken" },
-        { id: "purchases" as Page,    icon: Truck,           label: "Supplier Orders" },
-      ];
-    }
-    return [
-      { id: "dashboard" as Page,    icon: LayoutDashboard, label: "Dashboard" },
-      { id: "inventory" as Page,    icon: Package,         label: "Inventory",    badge: lowStockCount },
-      { id: "stock-alerts" as Page, icon: BellRing,        label: "Stock Alerts", badge: totalAlertBadge },
-      { id: "transactions" as Page, icon: ShoppingCart,    label: "Transactions" },
-      { id: "analytics" as Page,    icon: BarChart2,       label: "Analytics" },
-      { id: "reports" as Page,      icon: ClipboardList,   label: "Reports" },
-    ];
-  }, [isAdmin, isInventoryManager, lowStockCount, totalAlertBadge]);
+    const rawItems = isAdmin
+      ? [
+          { id: "dashboard" as Page,    icon: LayoutDashboard, label: "Dashboard" },
+          { id: "inventory" as Page,    icon: Package,         label: "Inventory",    badge: lowStockCount },
+          { id: "stock-alerts" as Page, icon: BellRing,        label: "Stock Alerts", badge: totalAlertBadge },
+          { id: "transactions" as Page, icon: ShoppingCart,    label: "Transactions" },
+          { id: "analytics" as Page,    icon: BarChart2,       label: "Analytics" },
+          { id: "reports" as Page,      icon: ClipboardList,   label: "Reports" },
+          { id: "returns" as Page,      icon: ClipboardCheck,  label: "Returns & Broken" },
+          { id: "financial" as Page,    icon: Landmark,        label: "Financial" },
+          { id: "purchases" as Page,    icon: Truck,           label: "Supplier Orders" },
+          { id: "users" as Page,        icon: Users,           label: "Users" },
+        ]
+      : isInventoryManager
+      ? [
+          { id: "inventory" as Page,    icon: Package,         label: "Inventory",    badge: lowStockCount },
+          { id: "stock-alerts" as Page, icon: BellRing,        label: "Stock Alerts", badge: totalAlertBadge },
+          { id: "dashboard" as Page,    icon: LayoutDashboard, label: "Dashboard" },
+          { id: "analytics" as Page,    icon: BarChart2,       label: "Analytics" },
+          { id: "reports" as Page,      icon: ClipboardList,   label: "Reports" },
+          { id: "returns" as Page,      icon: ClipboardCheck,  label: "Returns & Broken" },
+          { id: "purchases" as Page,    icon: Truck,           label: "Supplier Orders" },
+        ]
+      : [
+          { id: "dashboard" as Page,    icon: LayoutDashboard, label: "Dashboard" },
+          { id: "inventory" as Page,    icon: Package,         label: "Inventory",    badge: lowStockCount },
+          { id: "stock-alerts" as Page, icon: BellRing,        label: "Stock Alerts", badge: totalAlertBadge },
+          { id: "transactions" as Page, icon: ShoppingCart,    label: "Transactions" },
+        ];
+    return rawItems.filter(item => allowedPages.includes(item.id));
+  }, [isAdmin, isInventoryManager, lowStockCount, totalAlertBadge, allowedPages]);
 
   // ── TrackHub close-on-outside-click ────────────────────────────────────
   const trackHubRef = useRef<HTMLDivElement>(null);
@@ -1966,12 +1985,17 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
     : systemAlertOpen
     ? "min(490px, calc(100vw - 24px))"
     : collapsedPillWidth;
+  const isSingleRowHub = hubPages.length === 1 && navItems.length <= 4;
   const expandedHubHeight = hasPausedCart
     ? hubPages.length > 1
       ? "min(310px, calc(100dvh - 80px))"
+      : isSingleRowHub
+      ? "min(234px, calc(100dvh - 80px))"
       : "min(290px, calc(100dvh - 80px))"
     : hubPages.length > 1
     ? "min(268px, calc(100dvh - 80px))"
+    : isSingleRowHub
+    ? "min(190px, calc(100dvh - 80px))"
     : "min(248px, calc(100dvh - 80px))";
 
   const assistantHubHeight = "min(410px, calc(100dvh - 80px))";
@@ -2463,7 +2487,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
             }}
             className="flex-shrink-0 rounded-full bg-blue-600 hover:bg-blue-500 px-3 py-1.5 text-[11px] font-bold text-white shadow-md shadow-blue-600/30 transition-colors"
           >
-            Reorder Now
+            {isInventoryManager ? "Restock Now" : "View Alerts"}
           </button>
           <button
             type="button"
@@ -2992,7 +3016,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
                 </div>
               ) : (
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/[0.08] border border-white/10 text-white/80 flex-shrink-0">
-                  {isAdmin ? "Admin / Owner" : isInventoryManager ? "Inventory Manager" : "Cashier"}
+                  {ROLE_LABELS[user.role] ?? user.role}
                 </span>
               )}
 
@@ -3096,7 +3120,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
                 <div
                   key={sliceIdx}
                   className={`w-full flex-shrink-0 grid gap-[6px] ${
-                    navItems.length > 8 ? "grid-cols-5" : navItems.length <= 6 ? "grid-cols-3" : "grid-cols-4"
+                    navItems.length > 8 ? "grid-cols-5" : navItems.length === 4 ? "grid-cols-4" : navItems.length <= 6 ? "grid-cols-3" : "grid-cols-4"
                   }`}
                 >
                   {pageSlice.map((item, idx) => {
@@ -4331,41 +4355,41 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
           {/* Pages */}
           <main ref={mainContentRef} className="flex-1 overflow-y-auto w-full">
             <div key={page} className="st-page-in min-h-full w-full">
-            {page === "dashboard"    && <DashboardView user={user} inventory={inventory} transactions={transactions} cashierDashboard={cashierDashboard} />}
-            {page === "inventory"    && <InventoryPage inventory={inventory} transactions={transactions} categories={categories}
+            {page === "dashboard"    && allowedPages.includes("dashboard")    && <DashboardView user={user} inventory={inventory} transactions={transactions} cashierDashboard={cashierDashboard} />}
+            {page === "inventory"    && allowedPages.includes("inventory")    && <InventoryPage inventory={inventory} transactions={transactions} categories={categories}
               onAddProduct={handleOpenAddProduct} onEditProduct={handleEditInventoryProduct}
               onDeleteProduct={setDeletingProduct} onAddCategory={handleAddCategory}
               onReload={handleReloadAll} showToast={showHubToast}
               selectedProductId={selectedProductId} hoveredProductId={hoveredNotifPid}
               userRoles={userRoles} />}
-            {page === "transactions" && <TransactionsPage user={user} transactions={transactions} inventory={inventory}
+            {page === "transactions" && allowedPages.includes("transactions") && <TransactionsPage user={user} transactions={transactions} inventory={inventory}
               selectedTransactionId={selectedTransactionId}
               showToast={showHubToast}
               onAddSale={handleOpenAddSale} onAddReturn={setReturningTx} onViewInvoice={setViewingInvoice} />}
-            {page === "analytics"    && (isAdmin || isInventoryManager) && <AnalyticsPage inventory={inventory} transactions={transactions} userRoles={userRoles} onEditProduct={handleStockAlertEditProduct} showToast={showHubToast} />}
-            {page === "stock-alerts" && <StockAlertsPage inventory={inventory} transactions={transactions} onGoToInventory={handleGoToInventory} onEditProduct={handleStockAlertEditProduct} userRoles={userRoles} />}
-            {page === "reports"      && (isAdmin || isInventoryManager) && <ReportsPage inventory={inventory} transactions={transactions} user={user} />}
-            {page === "returns" && (isAdmin || isInventoryManager) && (
+            {page === "analytics"    && allowedPages.includes("analytics")    && <AnalyticsPage inventory={inventory} transactions={transactions} userRoles={userRoles} onEditProduct={handleStockAlertEditProduct} showToast={showHubToast} />}
+            {page === "stock-alerts" && allowedPages.includes("stock-alerts") && <StockAlertsPage inventory={inventory} transactions={transactions} onGoToInventory={handleGoToInventory} onEditProduct={handleStockAlertEditProduct} userRoles={userRoles} />}
+            {page === "reports"      && allowedPages.includes("reports")      && <ReportsPage inventory={inventory} transactions={transactions} user={user} />}
+            {page === "returns"      && allowedPages.includes("returns")      && (
               <ReturnsPage user={user} inventory={inventory} onDispositionComplete={handleReturnDispositionComplete} />
             )}
-            {page === "financial"    && isAdmin && <FinancialPage user={user} showToast={showHubToast} />}
-            {page === "purchases" && (isAdmin || isInventoryManager) && <PurchaseOrdersPage inventory={inventory} onInventoryChanged={handleReloadAll} userRoles={userRoles} />}
-            {page === "users"        && isAdmin && <UsersPage staff={staff} currentUserId={user.id} currentUserRoles={userRoles} currentUserName={user.name} roles={roles} onAddUser={() => setShowAddUser(true)} onEditUser={setEditingUser} onDeleteUser={handleDeleteUser} onToggleStatus={handleToggleStatus} onResetPassword={handleAdminResetPassword} onCreatePassword={handleAdminCreatePassword} onRolesChanged={handleRolesChanged} />}
-            {page === "activity-log" && <ActivityLogPanel isAdmin={isAdmin} />}
-            {page === "recycle-bin"  && (isAdmin || isInventoryManager) && <RecycleBinPanel currentUserRoles={userRoles} currentUserName={user.name} onRestored={handleReloadAll} showToast={showHubToast} />}
+            {page === "financial"    && allowedPages.includes("financial")    && <FinancialPage user={user} showToast={showHubToast} />}
+            {page === "purchases"    && allowedPages.includes("purchases")    && <PurchaseOrdersPage inventory={inventory} onInventoryChanged={handleReloadAll} userRoles={userRoles} />}
+            {page === "users"        && allowedPages.includes("users")        && <UsersPage staff={staff} currentUserId={user.id} currentUserRoles={userRoles} currentUserName={user.name} roles={roles} onAddUser={() => setShowAddUser(true)} onEditUser={setEditingUser} onDeleteUser={handleDeleteUser} onToggleStatus={handleToggleStatus} onResetPassword={handleAdminResetPassword} onCreatePassword={handleAdminCreatePassword} onRolesChanged={handleRolesChanged} />}
+            {page === "activity-log" && allowedPages.includes("activity-log") && <ActivityLogPanel isAdmin={isAdmin} />}
+            {page === "recycle-bin"  && allowedPages.includes("recycle-bin")  && <RecycleBinPanel currentUserRoles={userRoles} currentUserName={user.name} onRestored={handleReloadAll} showToast={showHubToast} />}
             </div>
           </main>
         </div>
 
         {/* Modals */}
-        {showAddProduct && <ProductFormModal inventory={inventory} categories={categories}
+        {showAddProduct && isInventoryManager && <ProductFormModal inventory={inventory} categories={categories}
           onClose={() => setShowAddProduct(false)} onSave={handleSaveProduct} onAddCategory={handleAddCategory} />}
-        {editingProduct && <ProductFormModal initial={editingProduct} inventory={inventory} categories={categories}
+        {editingProduct && isInventoryManager && <ProductFormModal initial={editingProduct} inventory={inventory} categories={categories}
           suggestedBatchQty={suggestedBatchQty}
           onClose={() => { setEditingProduct(null); setSuggestedBatchQty(0); }} onSave={handleSaveProduct} onAddCategory={handleAddCategory} />}
-        {deletingProduct && <DeleteConfirmModal product={deletingProduct}
+        {deletingProduct && isInventoryManager && <DeleteConfirmModal product={deletingProduct}
           onClose={() => setDeletingProduct(null)} onConfirm={() => handleDeleteProduct(deletingProduct)} />}
-        {showAddSale && (
+        {showAddSale && canSell && (
           <NewSaleModal
             onClose={() => setShowAddSale(false)}
             onAdd={handleAddSale}
@@ -4377,9 +4401,9 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
             onDiscardDraft={() => setPausedSaleDraft(null)}
           />
         )}
-        {returningTx  && <ReturnModal saleTx={returningTx} onClose={() => setReturningTx(null)} onAdd={handleReturn} inventory={inventory} currentUser={user} />}
-        {showAddUser  && <UserFormModal onClose={() => setShowAddUser(false)} onSave={handleSaveUser} currentUserRoles={[user.role]} roles={roles} />}
-        {editingUser  && <UserFormModal initial={editingUser} onClose={() => setEditingUser(null)} onSave={handleSaveUser} currentUserRoles={[user.role]} roles={roles} />}
+        {returningTx && canSell && <ReturnModal saleTx={returningTx} onClose={() => setReturningTx(null)} onAdd={handleReturn} inventory={inventory} currentUser={user} />}
+        {showAddUser && isAdmin && <UserFormModal onClose={() => setShowAddUser(false)} onSave={handleSaveUser} currentUserRoles={userRoles} roles={roles} />}
+        {editingUser && isAdmin && <UserFormModal initial={editingUser} onClose={() => setEditingUser(null)} onSave={handleSaveUser} currentUserRoles={userRoles} roles={roles} />}
         {viewingInvoice && <InvoiceModal tx={viewingInvoice} settings={receiptSettings} inventory={inventory} onClose={() => setViewingInvoice(null)} />}
         {showAboutSystem && (
           <Modal title="About SmartTrack" onClose={() => setShowAboutSystem(false)} maxWidthClass="max-w-lg">
