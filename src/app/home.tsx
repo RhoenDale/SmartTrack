@@ -901,6 +901,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
   const [staff,         setStaff]         = useState<StaffMember[]>([]);
   const [roles,         setRoles]         = useState<CustomRole[]>([]);
   const [notifs,        setNotifs]        = useState<Notification[]>([]);
+  const [pendingReturnCount, setPendingReturnCount] = useState(0);
   const [categories,    setCategories]    = useState<string[]>([]);
   const [cashierDashboard, setCashierDashboard] = useState<CashierDashboardSummary | null>(null);
   const [receiptSettings, setReceiptSettings] = useState<ReceiptSettings | null>(null);
@@ -1052,7 +1053,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
     if (showLoading) setLoading(true);
     else setRefreshing(true);
     try {
-      const [prods, txns, staffList, rolesList, notifList, cats, cashierSummary, settings] = await Promise.all([
+      const [prods, txns, staffList, rolesList, notifList, cats, cashierSummary, settings, returnQueue] = await Promise.all([
         productsApi.list(),
         transactionsApi.list(),
         isAdmin ? usersApi.list() : Promise.resolve([]),
@@ -1067,12 +1068,16 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
           console.error("Receipt settings load failed:", error);
           return null;
         }),
+        isAdmin || isInventoryManager ? returnRequestsApi.list() : Promise.resolve([]),
       ]);
       setInventory(prods.map(normalizeProduct));
       setTransactions(txns);
       setStaff(staffList);
       setRoles(rolesList);
       setNotifs(notifList);
+      setPendingReturnCount(returnQueue.filter(request =>
+        request.returnType === "return" && request.disposition === "pending"
+      ).length);
       setCategories(cats);
       setCashierDashboard(cashierSummary);
       setReceiptSettings(settings);
@@ -1087,7 +1092,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
       if (showLoading) setLoading(false);
       else setRefreshing(false);
     }
-  }, [isAdmin, isCashier]);
+  }, [isAdmin, isCashier, isInventoryManager]);
 
   useEffect(() => { loadAll(); }, [loadAll]);
 
@@ -1122,6 +1127,33 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
       window.clearInterval(timer);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isAdmin && !isInventoryManager) {
+      setPendingReturnCount(0);
+      return;
+    }
+
+    let active = true;
+    const pollPendingReturns = async () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      try {
+        const returnQueue = await returnRequestsApi.refreshList();
+        if (active) {
+          setPendingReturnCount(returnQueue.filter(request =>
+            request.returnType === "return" && request.disposition === "pending"
+          ).length);
+        }
+      } catch (error) {
+        console.error("Pending returns refresh failed:", error);
+      }
+    };
+    const timer = window.setInterval(pollPendingReturns, 12000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [isAdmin, isInventoryManager]);
 
   useEffect(() => {
     if (systemAlert && !notifs.some(notification => notification.id === systemAlert.id)) {
@@ -1802,7 +1834,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
           { id: "transactions" as Page, icon: ShoppingCart,    label: "Transactions" },
           { id: "analytics" as Page,    icon: BarChart2,       label: "Analytics" },
           { id: "reports" as Page,      icon: ClipboardList,   label: "Reports" },
-          { id: "returns" as Page,      icon: ClipboardCheck,  label: "Returns & Broken" },
+          { id: "returns" as Page,      icon: ClipboardCheck,  label: "Returns & Broken", badge: pendingReturnCount },
           { id: "financial" as Page,    icon: Landmark,        label: "Financial" },
           { id: "purchases" as Page,    icon: Truck,           label: "Supplier Orders" },
           { id: "users" as Page,        icon: Users,           label: "Users" },
@@ -1814,7 +1846,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
           { id: "dashboard" as Page,    icon: LayoutDashboard, label: "Dashboard" },
           { id: "analytics" as Page,    icon: BarChart2,       label: "Analytics" },
           { id: "reports" as Page,      icon: ClipboardList,   label: "Reports" },
-          { id: "returns" as Page,      icon: ClipboardCheck,  label: "Returns & Broken" },
+          { id: "returns" as Page,      icon: ClipboardCheck,  label: "Returns & Broken", badge: pendingReturnCount },
           { id: "purchases" as Page,    icon: Truck,           label: "Supplier Orders" },
         ]
       : [
@@ -1824,7 +1856,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
           { id: "transactions" as Page, icon: ShoppingCart,    label: "Transactions" },
         ];
     return rawItems.filter(item => allowedPages.includes(item.id));
-  }, [isAdmin, isInventoryManager, lowStockCount, totalAlertBadge, allowedPages]);
+  }, [isAdmin, isInventoryManager, lowStockCount, totalAlertBadge, pendingReturnCount, allowedPages]);
 
   // ── TrackHub close-on-outside-click ────────────────────────────────────
   const trackHubRef = useRef<HTMLDivElement>(null);
@@ -3129,7 +3161,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
                   {pageSlice.map((item, idx) => {
                     const isActive  = item.id === page;
                     const isPressed = pressedItem === item.id;
-                    const showBadge = item.id === "stock-alerts" && (item.badge ?? 0) > 0;
+                    const showBadge = (item.id === "stock-alerts" || item.id === "returns") && (item.badge ?? 0) > 0;
                     return (
                       <div
                         key={item.id}

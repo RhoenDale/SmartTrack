@@ -177,7 +177,7 @@ npm run dist
 
 This creates Intel and Apple Silicon macOS `.dmg` and `.zip` installers in `release/`. Start Apache and MySQL from XAMPP before using the app. The app does not attempt to start Windows XAMPP services on macOS.
 
-On Windows, automatic XAMPP startup uses `C:\xampp` by default. Set `SMARTTRACK_XAMPP_DIR` before launching SmartTrack only if you move XAMPP to another location.
+On this Windows setup, automatic XAMPP startup uses `C:\xampp1`. Set `SMARTTRACK_XAMPP_DIR` before launching SmartTrack only if you move XAMPP to another location.
 
 ### Configuration
 

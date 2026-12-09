@@ -459,6 +459,12 @@ export type ReturnRequest = {
 export const returnRequestsApi = {
   list: () =>
     cachedGet<ReturnRequest[]>('/return-requests'),
+  refreshList: async () => {
+    const path = '/return-requests';
+    const requests = await get<ReturnRequest[]>(path);
+    readCache.set(getCacheKey(path), { data: requests, fetchedAt: Date.now() });
+    return requests;
+  },
   peekList: () =>
     peekGet<ReturnRequest[]>('/return-requests'),
   submit: (data: { sale_tx_id: string; qty: number; reason: string }) =>

@@ -3,7 +3,7 @@ setlocal
 title SmartTrack Pharmacy System Launcher
 cd /d "%~dp0"
 
-set "XAMPP_DIR=C:\xampp"
+set "XAMPP_DIR=C:\xampp1"
 set "APACHE_OK=0"
 set "MYSQL_OK=0"
 
