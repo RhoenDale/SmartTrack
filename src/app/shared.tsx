@@ -259,14 +259,14 @@ export function PrintPreviewDialog({
         <header className="flex flex-shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
           <div>
             <h2 id="st-print-preview-title" className="text-sm font-bold text-foreground">{title}</h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">Preview the current view before printing.</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">Choose a printer or Save as PDF in the print dialog.</p>
           </div>
           <div className="flex items-center gap-2">
             <button type="button" onClick={onClose} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted/50">
               Close
             </button>
             <button type="button" onClick={onPrint} className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-bold text-primary-foreground hover:opacity-90">
-              <Printer size={13} /> Print
+              <Printer size={13} /> Print / Save PDF
             </button>
           </div>
         </header>
