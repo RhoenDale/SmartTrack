@@ -1897,7 +1897,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
     "activity-log": "Activity Log",
     "recycle-bin":  "Recycle Bin",
   };
-  const activeNavItem = navItems.find(n => n.page === page) ?? navItems.find(n => n.id === page);
+  const activeNavItem = navItems.find(n => n.id === page);
   const ActiveIcon  = activeNavItem?.icon ?? Settings;
   const activeLabel = settingsPageLabels[page] ?? activeNavItem?.label ?? page;
 
@@ -4431,7 +4431,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
               showToast={showHubToast}
               onAddSale={handleOpenAddSale} onAddReturn={setReturningTx} onViewInvoice={setViewingInvoice} />}
             {page === "analytics"    && allowedPages.includes("analytics")    && <AnalyticsPage inventory={inventory} transactions={transactions} userRoles={userRoles} onEditProduct={handleStockAlertEditProduct} showToast={showHubToast} />}
-            {page === "stock-alerts" && allowedPages.includes("stock-alerts") && <StockAlertsPage inventory={inventory} transactions={transactions} onGoToInventory={handleGoToInventory} onEditProduct={handleStockAlertEditProduct} userRoles={userRoles} />}
+            {page === "stock-alerts" && allowedPages.includes("stock-alerts") && <StockAlertsPage inventory={inventory} onGoToInventory={handleGoToInventory} onEditProduct={handleStockAlertEditProduct} userRoles={userRoles} />}
             {page === "reports"      && allowedPages.includes("reports")      && <ReportsPage inventory={inventory} transactions={transactions} user={user} />}
             {page === "returns"      && allowedPages.includes("returns")      && (
               <ReturnsPage user={user} inventory={inventory} onDispositionComplete={handleReturnDispositionComplete} />

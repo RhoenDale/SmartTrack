@@ -10,7 +10,7 @@ export function DatabaseBackupModal({
 }: {
   isOpen: boolean;
   onClose: () => void;
-  showToast?: (msg: string, type?: "info" | "success" | "warning") => void;
+  showToast?: (msg: string, type?: "info" | "success" | "error") => void;
 }) {
   const [status, setStatus] = useState<DatabaseBackupStatus | null>(null);
   const [loading, setLoading] = useState(false);

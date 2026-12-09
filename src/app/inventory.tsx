@@ -162,7 +162,7 @@ const InventoryPage = memo(function InventoryPage({
   onDeleteProduct: (p: Product) => void;
   onAddCategory: (cat: string) => void;
   onReload?: () => void;
-  showToast?: (msg: string, type?: "info" | "success" | "warning") => void;
+  showToast?: (msg: string, type?: "info" | "success" | "error") => void;
   selectedProductId?: string | null;
   hoveredProductId?: string | null;
   userRoles: string[];
