@@ -1074,8 +1074,8 @@
   background: var(--card);
   border-bottom: 1px solid var(--border);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 :root.dark[data-ui-style="classic"] .st-topbar,
@@ -1087,8 +1087,8 @@
 :root[data-ui-style="classic"] .st-card {
   background-image: none;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.045);
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 :root.dark[data-ui-style="classic"] main .bg-card,
@@ -1106,23 +1106,23 @@
 /* ── Mode B: Modern View / TrackHub (Frosted Translucent Surfaces) ─────────── */
 :root[data-ui-style="glass"] {
   --background: #eaf1f8;
-  --card: rgba(255, 255, 255, 0.72);
-  --popover: rgba(255, 255, 255, 0.84);
-  --muted: rgba(226, 234, 244, 0.72);
-  --border: rgba(255, 255, 255, 0.68);
-  --input: rgba(255, 255, 255, 0.78);
-  --input-background: rgba(255, 255, 255, 0.78);
+  --card: rgba(255, 255, 255, 0.86);
+  --popover: rgba(255, 255, 255, 0.92);
+  --muted: rgba(226, 234, 244, 0.78);
+  --border: rgba(255, 255, 255, 0.78);
+  --input: rgba(255, 255, 255, 0.86);
+  --input-background: rgba(255, 255, 255, 0.86);
 }
 
 :root.dark[data-ui-style="glass"],
 :root[data-ui-style="glass"] .dark {
   --background: #060b16;
-  --card: rgba(15, 24, 42, 0.64);
-  --popover: rgba(14, 23, 40, 0.82);
-  --muted: rgba(30, 45, 74, 0.62);
-  --border: rgba(255, 255, 255, 0.13);
-  --input: rgba(15, 24, 42, 0.76);
-  --input-background: rgba(15, 24, 42, 0.76);
+  --card: rgba(15, 24, 42, 0.82);
+  --popover: rgba(12, 20, 36, 0.92);
+  --muted: rgba(30, 45, 74, 0.68);
+  --border: rgba(255, 255, 255, 0.14);
+  --input: rgba(15, 24, 42, 0.84);
+  --input-background: rgba(15, 24, 42, 0.84);
 }
 
 /* Soft atmospheric pearl / sapphire canvas so glass cards refract cleanly */
@@ -1152,8 +1152,8 @@
   background: transparent !important;
   border-bottom-color: transparent !important;
   box-shadow: none !important;
-  backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 :root[data-ui-style="glass"] .st-topbar::before {
@@ -1162,42 +1162,40 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: rgba(255, 255, 255, 0.68);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.76);
+  background: rgba(255, 255, 255, 0.82);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.86);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
     0 1px 0 rgba(15, 23, 42, 0.05),
     0 8px 24px -14px rgba(15, 23, 42, 0.14);
-  backdrop-filter: blur(18px) saturate(170%);
-  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(16px) saturate(175%);
+  backdrop-filter: blur(16px) saturate(175%);
 }
 
 :root.dark[data-ui-style="glass"] .st-topbar::before,
 :root[data-ui-style="glass"] .dark .st-topbar::before {
-  background: rgba(11, 18, 32, 0.68);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(11, 18, 32, 0.84);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.13),
     0 10px 28px -14px rgba(0, 0, 0, 0.60);
 }
 
-/* Tactile Frosted Glass Cards & Containers across all modules */
+/* Tactile Frosted Glass Cards & Containers (GPU-light translucent tint over atmospheric canvas, no redundant per-card blur) */
 :root[data-ui-style="glass"] main .bg-card,
 :root[data-ui-style="glass"] .st-card {
   background-color: var(--card);
   background-image: linear-gradient(
     165deg,
-    rgba(255, 255, 255, 0.48) 0%,
-    rgba(255, 255, 255, 0.10) 42%,
-    rgba(255, 255, 255, 0.02) 100%
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(255, 255, 255, 0.16) 44%,
+    rgba(255, 255, 255, 0.04) 100%
   );
-  border-color: rgba(255, 255, 255, 0.72);
+  border-color: rgba(255, 255, 255, 0.80);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.90),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
     0 0 0 1px rgba(15, 23, 42, 0.055),
     0 10px 28px -14px rgba(15, 23, 42, 0.14);
-  backdrop-filter: blur(12px) saturate(155%);
-  -webkit-backdrop-filter: blur(12px) saturate(155%);
 }
 
 :root.dark[data-ui-style="glass"] main .bg-card,
@@ -1224,8 +1222,8 @@
 :root[data-ui-style="glass"] thead.sticky.bg-card th {
   background-color: #f4f8fc !important;
   background-image: none !important;
-  backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   box-shadow: inset 0 -1px 0 rgba(15, 23, 42, 0.08) !important;
 }
 
@@ -1242,59 +1240,65 @@
 }
 
 :root[data-ui-style="glass"] [data-table-scroll="fixed"] .bg-card {
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
-/* 3D Sculpted Frosted Glass Popovers, Floating Info Tips & Modals */
+/* 3D Sculpted Frosted Glass Popovers, Floating Info Tips & Modals
+ * Apple-way 60fps Electron glass: single-pass 20px blur ONLY on the floating container
+ * (never fullscreen scrim blur, never nested card blur) + high milky frost opacity
+ * so underlying text stays cleanly diffused without GPU lag. */
 :root[data-ui-style="glass"] [data-st-modal-panel="true"],
 :root[data-ui-style="glass"] .st-glass-popover,
 :root[data-ui-style="glass"] [role="dialog"].bg-card,
+:root[data-ui-style="glass"] .fixed.inset-0 .bg-card,
 :root[data-ui-style="glass"] .st-dropdown-in.bg-card,
 :root[data-ui-style="glass"] .st-modal-in.bg-card,
 :root[data-ui-style="glass"] .bg-popover {
-  background-color: rgba(246, 250, 255, 0.82) !important;
+  background-color: rgba(248, 251, 255, 0.90) !important;
   background-image: linear-gradient(
     155deg,
-    rgba(255, 255, 255, 0.80) 0%,
-    rgba(255, 255, 255, 0.34) 28%,
-    rgba(232, 241, 252, 0.16) 68%,
-    rgba(255, 255, 255, 0.46) 100%
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(255, 255, 255, 0.68) 32%,
+    rgba(240, 246, 254, 0.56) 68%,
+    rgba(255, 255, 255, 0.80) 100%
   );
-  border: 1.5px solid rgba(255, 255, 255, 0.90) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.94) !important;
   box-shadow:
     inset 0 2px 1.5px rgba(255, 255, 255, 0.98),
-    inset 1.5px 0 1.5px rgba(255, 255, 255, 0.78),
-    inset -1.5px 0 1.5px rgba(255, 255, 255, 0.48),
+    inset 1.5px 0 1.5px rgba(255, 255, 255, 0.82),
+    inset -1.5px 0 1.5px rgba(255, 255, 255, 0.55),
     inset 0 -3px 6px rgba(15, 23, 42, 0.085),
     0 0 0 1px rgba(15, 23, 42, 0.09),
     0 12px 24px -8px rgba(15, 23, 42, 0.18),
     0 32px 72px -14px rgba(15, 23, 42, 0.30) !important;
-  backdrop-filter: blur(44px) saturate(210%) brightness(1.06) !important;
-  -webkit-backdrop-filter: blur(44px) saturate(210%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+  backdrop-filter: blur(20px) saturate(180%) !important;
 }
 
 :root.dark[data-ui-style="glass"] [data-st-modal-panel="true"],
 :root.dark[data-ui-style="glass"] .st-glass-popover,
 :root.dark[data-ui-style="glass"] [role="dialog"].bg-card,
+:root.dark[data-ui-style="glass"] .fixed.inset-0 .bg-card,
 :root.dark[data-ui-style="glass"] .st-dropdown-in.bg-card,
 :root.dark[data-ui-style="glass"] .st-modal-in.bg-card,
 :root.dark[data-ui-style="glass"] .bg-popover,
 :root[data-ui-style="glass"] .dark [data-st-modal-panel="true"],
 :root[data-ui-style="glass"] .dark .st-glass-popover,
 :root[data-ui-style="glass"] .dark [role="dialog"].bg-card,
+:root[data-ui-style="glass"] .dark .fixed.inset-0 .bg-card,
 :root[data-ui-style="glass"] .dark .st-dropdown-in.bg-card,
 :root[data-ui-style="glass"] .dark .st-modal-in.bg-card,
 :root[data-ui-style="glass"] .dark .bg-popover {
-  background-color: rgba(11, 19, 35, 0.80) !important;
+  background-color: rgba(11, 19, 35, 0.90) !important;
   background-image: linear-gradient(
     155deg,
-    rgba(255, 255, 255, 0.17) 0%,
-    rgba(148, 197, 255, 0.06) 30%,
-    rgba(6, 11, 22, 0.18) 72%,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(148, 197, 255, 0.05) 30%,
+    rgba(6, 11, 22, 0.24) 72%,
     rgba(255, 255, 255, 0.06) 100%
   );
-  border: 1.5px solid rgba(255, 255, 255, 0.20) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.22) !important;
   box-shadow:
     inset 0 2px 1.5px rgba(255, 255, 255, 0.24),
     inset 1.5px 0 1.5px rgba(255, 255, 255, 0.14),
@@ -1303,26 +1307,26 @@
     0 0 0 1px rgba(0, 0, 0, 0.45),
     0 14px 28px -8px rgba(0, 0, 0, 0.55),
     0 36px 80px -14px rgba(0, 0, 0, 0.82) !important;
-  backdrop-filter: blur(44px) saturate(195%) brightness(0.92) !important;
-  -webkit-backdrop-filter: blur(44px) saturate(195%) brightness(0.92) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
+  backdrop-filter: blur(20px) saturate(175%) !important;
 }
 
 /* Sculpted inner 3D glass layers inside Settings & Frosted Popovers */
 :root[data-ui-style="glass"] .st-glass-popover-header {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.54) 0%, rgba(255, 255, 255, 0.14) 100%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.64) 0%, rgba(255, 255, 255, 0.22) 100%);
   border-bottom-color: rgba(15, 23, 42, 0.08) !important;
 }
 
 :root.dark[data-ui-style="glass"] .st-glass-popover-header,
 :root[data-ui-style="glass"] .dark .st-glass-popover-header {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.01) 100%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.02) 100%);
   border-bottom-color: rgba(255, 255, 255, 0.10) !important;
 }
 
 :root[data-ui-style="glass"] .st-glass-popover section,
 :root[data-ui-style="glass"] .st-glass-popover .st-glass-inset {
-  background: rgba(255, 255, 255, 0.62);
-  border-color: rgba(255, 255, 255, 0.86);
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(255, 255, 255, 0.90);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
     0 2px 10px -4px rgba(15, 23, 42, 0.11);
@@ -1332,8 +1336,8 @@
 :root.dark[data-ui-style="glass"] .st-glass-popover .st-glass-inset,
 :root[data-ui-style="glass"] .dark .st-glass-popover section,
 :root[data-ui-style="glass"] .dark .st-glass-popover .st-glass-inset {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.14);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.11),
     0 3px 12px -4px rgba(0, 0, 0, 0.44);
@@ -1350,11 +1354,12 @@
 :root[data-ui-style="glass"][data-reduce-motion="true"] [data-st-modal-panel="true"],
 :root[data-ui-style="glass"][data-reduce-motion="true"] .st-glass-popover,
 :root[data-ui-style="glass"][data-reduce-motion="true"] [role="dialog"].bg-card,
+:root[data-ui-style="glass"][data-reduce-motion="true"] .fixed.inset-0 .bg-card,
 :root[data-ui-style="glass"][data-reduce-motion="true"] .st-dropdown-in.bg-card,
 :root[data-ui-style="glass"][data-reduce-motion="true"] .st-modal-in.bg-card,
 :root[data-ui-style="glass"][data-reduce-motion="true"] .bg-popover {
-  backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   background-color: rgba(255, 255, 255, 0.96) !important;
 }
 
@@ -1364,6 +1369,7 @@
 :root.dark[data-ui-style="glass"][data-reduce-motion="true"] [data-st-modal-panel="true"],
 :root.dark[data-ui-style="glass"][data-reduce-motion="true"] .st-glass-popover,
 :root.dark[data-ui-style="glass"][data-reduce-motion="true"] [role="dialog"].bg-card,
+:root.dark[data-ui-style="glass"][data-reduce-motion="true"] .fixed.inset-0 .bg-card,
 :root.dark[data-ui-style="glass"][data-reduce-motion="true"] .st-dropdown-in.bg-card,
 :root.dark[data-ui-style="glass"][data-reduce-motion="true"] .st-modal-in.bg-card,
 :root.dark[data-ui-style="glass"][data-reduce-motion="true"] .bg-popover,
@@ -1373,11 +1379,12 @@
 :root[data-ui-style="glass"][data-reduce-motion="true"] .dark [data-st-modal-panel="true"],
 :root[data-ui-style="glass"][data-reduce-motion="true"] .dark .st-glass-popover,
 :root[data-ui-style="glass"][data-reduce-motion="true"] .dark [role="dialog"].bg-card,
+:root[data-ui-style="glass"][data-reduce-motion="true"] .dark .fixed.inset-0 .bg-card,
 :root[data-ui-style="glass"][data-reduce-motion="true"] .dark .st-dropdown-in.bg-card,
 :root[data-ui-style="glass"][data-reduce-motion="true"] .dark .st-modal-in.bg-card,
 :root[data-ui-style="glass"][data-reduce-motion="true"] .dark .bg-popover {
-  backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   background-color: rgba(15, 24, 42, 0.96) !important;
 }
 
@@ -1400,8 +1407,8 @@
   background: transparent !important;
   border-bottom-color: transparent !important;
   box-shadow: none !important;
-  backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   pointer-events: none;
 }
 
@@ -1419,8 +1426,8 @@
   bottom: -34px;
   z-index: -2;
   pointer-events: none;
-  backdrop-filter: blur(26px) saturate(195%);
-  -webkit-backdrop-filter: blur(26px) saturate(195%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
   -webkit-mask-image: linear-gradient(
     to bottom,
     rgba(0, 0, 0, 1) 0%,
@@ -1500,8 +1507,8 @@
 
 /* Reduce Motion fallback for overlaid page headers (soft blue gradient without GPU blur) */
 :root[data-ui-style="glass"][data-reduce-motion="true"] .st-page-shell > .st-page-header::before {
-  backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   opacity: 0 !important;
   transition: none !important;
 }

@@ -839,15 +839,32 @@ const ForecastTrendChart = memo(function ForecastTrendChart({
   );
 });
 
+function computePointSmape(actual: number, forecast: number): number | null {
+  const denom = (Math.abs(actual) + Math.abs(forecast)) / 2;
+  if (denom <= 0) return null;
+  return (Math.abs(actual - forecast) / denom) * 100;
+}
+
 function SmapeDetailsModal({
   model,
   error,
+  comparison,
+  sharedRows,
+  periodUnit = "month",
   example,
   checks,
   onClose,
 }: {
   model: "SMA-3" | "SMA-6";
   error: { smape: number; points: number } | null;
+  comparison?: {
+    model: "SMA-3" | "SMA-6";
+    smape: number;
+    points: number;
+    comparison: { sma3: number; sma6: number };
+  } | null;
+  sharedRows?: { period: string; actual: number; sma3: number; sma6: number }[];
+  periodUnit?: "month" | "week";
   example: { period: string; actual: number; forecast: number } | null;
   checks: { period: string; actual: number; forecast: number; difference: number; score: number }[];
   onClose: () => void;
@@ -857,53 +874,183 @@ function SmapeDetailsModal({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
+  const unitNoun = periodUnit === "week" ? "week" : "month";
   const difference = example ? Math.abs(example.actual - example.forecast) : 0;
   const average = example ? (Math.abs(example.actual) + Math.abs(example.forecast)) / 2 : 0;
   const exampleSmape = average > 0 ? (difference / average) * 100 : 0;
   const comparisonScale = example ? Math.max(example.actual, example.forecast, 1) : 1;
+  const sma3Gap = comparison?.comparison.sma3 ?? null;
+  const sma6Gap = comparison?.comparison.sma6 ?? null;
+  const isTie = sma3Gap != null && sma6Gap != null && Math.abs(sma3Gap - sma6Gap) < 0.05;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button type="button" aria-label="Close sMAPE details" className="fixed inset-0 cursor-default" onClick={onClose} />
-      <section role="dialog" aria-modal="true" aria-labelledby="smape-modal-title" className="relative z-10 w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+      <button type="button" aria-label="Close sMAPE details" className="fixed inset-0 bg-slate-900/25 dark:bg-black/50 cursor-default" onClick={onClose} />
+      <section role="dialog" aria-modal="true" data-st-modal-panel="true" aria-labelledby="smape-modal-title" className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
         <header className="flex items-center justify-between border-b border-border px-5 py-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-primary">Past forecast check</p>
-            <h2 id="smape-modal-title" className="mt-0.5 text-base font-bold text-foreground">How close was {model}?</h2>
+            <p className="text-xs font-semibold uppercase tracking-wide text-primary">Past accuracy comparison (sMAPE)</p>
+            <h2 id="smape-modal-title" className="mt-0.5 text-base font-bold text-foreground">
+              {comparison ? "SMA-3 vs. SMA-6 Past Gap" : `How close was ${model}?`}
+            </h2>
           </div>
           <button type="button" onClick={onClose} aria-label="Close sMAPE details" className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"><X size={17} /></button>
         </header>
         <div className="max-h-[78vh] space-y-3 overflow-y-auto p-5">
-          <div className="rounded-xl border border-primary/20 bg-primary/[0.05] p-4">
-            <div className="flex items-end justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Average past difference</p>
-                {error ? (
-                  <p className="mt-0.5 text-3xl font-bold tabular-nums text-foreground">{error.smape.toFixed(1)}<span className="text-xl">%</span></p>
-                ) : <p className="mt-1 text-sm font-semibold text-foreground">Not enough past sales yet</p>}
-              </div>
-              {error && <span className="pb-1 text-right text-xs leading-relaxed text-muted-foreground">{error.points} past months<br />compared</span>}
-            </div>
-            {error && (
-              <>
-                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                  {error.smape.toFixed(1)}% is the average of {error.points} monthly comparisons. Each month gets its own difference score first; those scores are then averaged.
-                </p>
-                <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted" role="img" aria-label={`Average past difference ${error.smape.toFixed(1)} percent on a scale from zero to 200 percent`}>
-                  <div className="h-full rounded-full bg-primary st-bar-fill transition-[width]" style={{ width: `${Math.min(100, (error.smape / 200) * 100)}%` }} />
+          {comparison && (
+            <div className="rounded-xl border border-primary/20 bg-primary/[0.05] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Head-to-head comparison</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Lowest past gap wins automatically ({comparison.points} shared {unitNoun}{comparison.points === 1 ? "" : "s"} where both models exist).
+                  </p>
                 </div>
-                <div className="mt-1 flex justify-between text-xs text-muted-foreground"><span>0% · same sales</span><span>200% · furthest apart</span></div>
-              </>
-            )}
-            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              {error
-                ? <><strong className="text-foreground">Recorded sales</strong> are the units actually sold that month. A <strong className="text-foreground">past estimate</strong> is what {model} would have predicted for that month using earlier recorded sales only. Lower means the estimate was closer; this is not the percent of units missed.</>
-                : <> <strong className="text-foreground">Recorded sales</strong> are the units actually sold. A <strong className="text-foreground">past estimate</strong> is what {model} would have predicted using earlier sales. More history is needed to compare them.</>}
-            </p>
-          </div>
-          {example ? (
+                <span className="rounded-full bg-teal-500/12 px-2.5 py-0.5 text-xs font-semibold text-teal-700 dark:text-teal-300">
+                  Picked: {comparison.model}{isTie ? " (tie-breaker)" : ""}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {([
+                  { key: "SMA-3" as const, label: `3-${unitNoun} avg (SMA-3)`, gap: sma3Gap, dot: "bg-orange-500" },
+                  { key: "SMA-6" as const, label: `6-${unitNoun} avg (SMA-6)`, gap: sma6Gap, dot: "bg-violet-500" },
+                ]).map(item => {
+                  const picked = comparison.model === item.key;
+                  const gapVal = item.gap ?? 0;
+                  return (
+                    <div
+                      key={item.key}
+                      className={`rounded-xl border p-3 ${
+                        picked
+                          ? "border-teal-500/40 bg-teal-500/[0.07]"
+                          : "border-border/80 bg-background/60"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+                          <span className={`h-2 w-2 rounded-full ${item.dot}`} />
+                          {item.label}
+                        </span>
+                        {picked && (
+                          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            Picked
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
+                        {gapVal.toFixed(1)}<span className="text-base font-semibold">%</span>
+                      </p>
+                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className={`h-full rounded-full ${picked ? "bg-teal-600 dark:bg-teal-400" : "bg-muted-foreground/50"}`}
+                          style={{ width: `${Math.min(100, (gapVal / 200) * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {sharedRows && sharedRows.length > 0 && (
+                <div className="overflow-hidden rounded-xl border border-border/80 bg-background/70">
+                  <div className="grid grid-cols-[1fr_auto_auto_auto] gap-3 bg-muted/40 px-3.5 py-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    <span className="capitalize">{unitNoun}</span>
+                    <span className="text-right">Actual</span>
+                    <span className="text-right">SMA-3 (gap)</span>
+                    <span className="text-right">SMA-6 (gap)</span>
+                  </div>
+                  {sharedRows.map(row => {
+                    const g3 = computePointSmape(row.actual, row.sma3);
+                    const g6 = computePointSmape(row.actual, row.sma6);
+                    return (
+                      <div key={row.period} className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-3 border-t border-border/60 px-3.5 py-2 text-xs">
+                        <span className="font-medium text-foreground">{row.period}</span>
+                        <span className="text-right tabular-nums text-foreground">{row.actual.toLocaleString()}</span>
+                        <span className="text-right tabular-nums text-muted-foreground">
+                          {Math.round(row.sma3).toLocaleString()} <strong className="text-foreground">({g3 != null ? `${g3.toFixed(1)}%` : "—"})</strong>
+                        </span>
+                        <span className="text-right tabular-nums text-muted-foreground">
+                          {Math.round(row.sma6).toLocaleString()} <strong className="text-foreground">({g6 != null ? `${g6.toFixed(1)}%` : "—"})</strong>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                Formula per {unitNoun}: <strong className="text-foreground">|Actual − Forecast| ÷ ((Actual + Forecast) ÷ 2) × 100%</strong>. Scale is 0% (exact match) to 200%, so 0-sale {unitNoun}s never divide by zero.
+              </p>
+              {sharedRows && sharedRows.length > 0 && (() => {
+                const latest = sharedRows[sharedRows.length - 1];
+                const d3 = Math.abs(latest.actual - latest.sma3);
+                const a3 = (Math.abs(latest.actual) + Math.abs(latest.sma3)) / 2;
+                const s3 = a3 > 0 ? (d3 / a3) * 100 : 0;
+                const d6 = Math.abs(latest.actual - latest.sma6);
+                const a6 = (Math.abs(latest.actual) + Math.abs(latest.sma6)) / 2;
+                const s6 = a6 > 0 ? (d6 / a6) * 100 : 0;
+                const all3 = sharedRows.map(r => computePointSmape(r.actual, r.sma3) ?? 0);
+                const all6 = sharedRows.map(r => computePointSmape(r.actual, r.sma6) ?? 0);
+                return (
+                  <details className="group rounded-xl border border-border/80 bg-background/70">
+                    <summary className="cursor-pointer list-none px-3.5 py-2.5 text-xs font-semibold text-primary">
+                      <span className="group-open:hidden">See step-by-step calculation ({latest.period} &amp; overall average)</span>
+                      <span className="hidden group-open:inline">Hide step-by-step calculation</span>
+                    </summary>
+                    <div className="space-y-2.5 border-t border-border/60 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
+                      <div className="rounded-lg bg-muted/35 p-2.5 space-y-1">
+                        <p className="font-semibold text-foreground">Example ({latest.period} · Actual = {latest.actual.toLocaleString()}):</p>
+                        <p>
+                          <strong className="text-orange-600 dark:text-orange-400">SMA-3 ({Math.round(latest.sma3).toLocaleString()}):</strong>{" "}
+                          |{latest.actual.toLocaleString()} − {Math.round(latest.sma3).toLocaleString()}| ÷ (({latest.actual.toLocaleString()} + {Math.round(latest.sma3).toLocaleString()}) ÷ 2) × 100%{" "}
+                          = {Math.round(d3).toLocaleString()} ÷ {Math.round(a3).toLocaleString()} × 100% = <strong className="text-foreground">{s3.toFixed(1)}%</strong>
+                        </p>
+                        <p>
+                          <strong className="text-violet-600 dark:text-violet-400">SMA-6 ({Math.round(latest.sma6).toLocaleString()}):</strong>{" "}
+                          |{latest.actual.toLocaleString()} − {Math.round(latest.sma6).toLocaleString()}| ÷ (({latest.actual.toLocaleString()} + {Math.round(latest.sma6).toLocaleString()}) ÷ 2) × 100%{" "}
+                          = {Math.round(d6).toLocaleString()} ÷ {Math.round(a6).toLocaleString()} × 100% = <strong className="text-foreground">{s6.toFixed(1)}%</strong>
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-muted/35 p-2.5 space-y-1">
+                        <p className="font-semibold text-foreground">Overall average across {sharedRows.length} shared {unitNoun}s:</p>
+                        <p>
+                          <strong className="text-orange-600 dark:text-orange-400">SMA-3:</strong> ({all3.map(v => `${v.toFixed(1)}%`).join(" + ")}) ÷ {sharedRows.length} = <strong className="text-foreground">{(sma3Gap ?? 0).toFixed(1)}%</strong>
+                        </p>
+                        <p>
+                          <strong className="text-violet-600 dark:text-violet-400">SMA-6:</strong> ({all6.map(v => `${v.toFixed(1)}%`).join(" + ")}) ÷ {sharedRows.length} = <strong className="text-foreground">{(sma6Gap ?? 0).toFixed(1)}%</strong>
+                        </p>
+                      </div>
+                    </div>
+                  </details>
+                );
+              })()}
+            </div>
+          )}
+
+          {(!comparison || (error && error.points !== comparison.points)) && (
+            <div className="rounded-xl border border-border p-4">
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    {comparison ? `${model} standalone full history` : "Average past difference"}
+                  </p>
+                  {error ? (
+                    <p className="mt-0.5 text-2xl font-bold tabular-nums text-foreground">{error.smape.toFixed(1)}<span className="text-base">%</span></p>
+                  ) : <p className="mt-1 text-sm font-semibold text-foreground">Not enough past sales yet</p>}
+                </div>
+                {error && <span className="pb-1 text-right text-xs leading-relaxed text-muted-foreground">{error.points} tested {unitNoun}s<br />for {model}</span>}
+              </div>
+              {error && (
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  {comparison
+                    ? `Note: Out of all recorded ${unitNoun}s, ${model} requires the first 3 ${unitNoun}s as its warm-up window, leaving ${error.points} back-tested ${unitNoun}s (${error.smape.toFixed(1)}% overall)—while the ${comparison.points} shared ${unitNoun}s (${comparison.smape.toFixed(1)}%) above are used for a fair side-by-side match against SMA-6.`
+                    : `${error.smape.toFixed(1)}% is the average of ${error.points} ${unitNoun}ly comparisons using earlier recorded sales only.`}
+                </p>
+              )}
+            </div>
+          )}
+
+          {example && (
             <div className="rounded-xl border border-border p-4">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-foreground">One month, side by side</p>
+                <p className="text-xs font-semibold text-foreground">Latest {unitNoun} example ({model})</p>
                 <span className="text-[10px] text-muted-foreground">{example.period}</span>
               </div>
               <div className="mt-3 space-y-3">
@@ -912,49 +1059,37 @@ function SmapeDetailsModal({
                   <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-teal-600 dark:bg-teal-400 st-bar-fill" style={{ width: `${(example.actual / comparisonScale) * 100}%`, animationDelay: "60ms" }} /></div>
                 </div>
                 <div>
-                  <div className="mb-1 flex items-center justify-between text-xs"><span className="font-medium text-orange-700 dark:text-orange-300">Past estimate</span><strong className="tabular-nums text-foreground">{example.forecast.toLocaleString()} units</strong></div>
+                  <div className="mb-1 flex items-center justify-between text-xs"><span className="font-medium text-orange-700 dark:text-orange-300">Past estimate ({model})</span><strong className="tabular-nums text-foreground">{Math.round(example.forecast).toLocaleString()} units</strong></div>
                   <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-orange-500 st-bar-fill" style={{ width: `${(example.forecast / comparisonScale) * 100}%`, animationDelay: "120ms" }} /></div>
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap items-baseline justify-between gap-1 border-t border-border pt-3">
-                <span className="text-xs text-muted-foreground">Difference for this month</span>
-                <strong className="text-sm tabular-nums text-foreground">{difference.toLocaleString()} units <span className="text-xs font-normal text-muted-foreground">· {exampleSmape.toFixed(1)}% relative difference</span></strong>
+                <span className="text-xs text-muted-foreground">Gap for {example.period}</span>
+                <strong className="text-sm tabular-nums text-foreground">{Math.round(difference).toLocaleString()} units <span className="text-xs font-normal text-muted-foreground">· {exampleSmape.toFixed(1)}% sMAPE gap</span></strong>
               </div>
             </div>
-          ) : <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">No past month is ready for comparison yet. Recorded sales are needed to check an estimate against what actually sold.</p>}
-          {example && (
-            <details className="group rounded-xl border border-border">
-              <summary className="cursor-pointer list-none px-4 py-3 text-xs font-semibold text-primary">
-                <span className="group-open:hidden">How is this percentage calculated?</span>
-                <span className="hidden group-open:inline">Hide calculation</span>
-              </summary>
-              <div className="space-y-2 border-t border-border px-4 py-3 text-xs leading-relaxed text-muted-foreground">
-                <p>For each past month, SmartTrack compares the estimate with recorded sales, then expresses the gap relative to the average of those two numbers. The monthly scores are averaged to get the {error?.smape.toFixed(1) ?? "—"}% above.</p>
-                <p className="rounded-lg bg-muted/30 px-3 py-2 text-center font-semibold text-foreground">Gap ÷ average of sales and estimate × 100 = {exampleSmape.toFixed(1)}% for {example.period}</p>
-                <p>This method is called sMAPE. Each estimate uses only earlier sales data, so it can be checked fairly against the actual sales for that month.</p>
-              </div>
-            </details>
           )}
+
           {checks.length > 0 && (
             <details className="group rounded-xl border border-border">
               <summary className="cursor-pointer list-none px-4 py-3 text-xs font-semibold text-primary">
-                <span className="group-open:hidden">See all {checks.length} past-month comparisons</span>
-                <span className="hidden group-open:inline">Hide past-month comparisons</span>
+                <span className="group-open:hidden">See all {checks.length} {model} {unitNoun}ly checks</span>
+                <span className="hidden group-open:inline">Hide {model} {unitNoun}ly checks</span>
               </summary>
               <div className="border-t border-border">
                 <div className="grid grid-cols-[1fr_auto_auto] gap-3 bg-muted/25 px-4 py-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  <span>Month</span><span className="text-right">Sales / estimate</span><span className="text-right">Difference</span>
+                  <span className="capitalize">{unitNoun}</span><span className="text-right">Actual / estimate</span><span className="text-right">Gap %</span>
                 </div>
                 {checks.map(check => (
                   <div key={check.period} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 border-t border-border/60 px-4 py-2 text-xs">
                     <span className="text-muted-foreground">{check.period}</span>
-                    <span className="text-right tabular-nums text-foreground">{check.actual.toLocaleString()} / {check.forecast.toLocaleString()} units</span>
+                    <span className="text-right tabular-nums text-foreground">{check.actual.toLocaleString()} / {Math.round(check.forecast).toLocaleString()} units</span>
                     <strong className="text-right tabular-nums text-foreground">{check.score.toFixed(1)}%</strong>
                   </div>
                 ))}
                 {error && (
                   <p className="border-t border-border bg-muted/20 px-4 py-2 text-right text-xs text-muted-foreground">
-                    Average of {checks.length} monthly differences: <strong className="text-foreground">{error.smape.toFixed(1)}%</strong>
+                    Average across {checks.length} {unitNoun}s: <strong className="text-foreground">{error.smape.toFixed(1)}%</strong>
                   </p>
                 )}
               </div>
@@ -2123,6 +2258,19 @@ const AnalyticsPage = memo(function AnalyticsPage({
 
   const selectedForecast = useMemo(
     () => selectBestForecastModel(smaChartData),
+    [smaChartData]
+  );
+
+  const sharedComparisonRows = useMemo(
+    () =>
+      smaChartData
+        .filter(point => point.sma3 != null && point.sma6 != null)
+        .map(point => ({
+          period: point.month,
+          actual: point.demand,
+          sma3: point.sma3 ?? 0,
+          sma6: point.sma6 ?? 0,
+        })),
     [smaChartData]
   );
 
@@ -4986,7 +5134,7 @@ const AnalyticsPage = memo(function AnalyticsPage({
       {poDraftModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="fixed inset-0 bg-black/40" onClick={() => !poSubmitting && setPoDraftModal(null)} />
-          <div className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-card shadow-2xl overflow-hidden">
+          <div role="dialog" aria-modal="true" data-st-modal-panel="true" className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-card shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <div>
                 <p className="text-xs font-medium text-primary">Purchase Order Draft</p>
@@ -5240,6 +5388,9 @@ const AnalyticsPage = memo(function AnalyticsPage({
         <SmapeDetailsModal
           model={smapeInspector === "sma3" ? "SMA-3" : "SMA-6"}
           error={smapeInspector === "sma3" ? sma3Error : sma6Error && !sma6Error.insufficientData ? sma6Error : null}
+          comparison={selectedForecast}
+          sharedRows={sharedComparisonRows}
+          periodUnit={forecastPeriodUnit}
           example={smapeInspector === "sma3" ? sma3Example : sma6Example}
           checks={smapeInspector === "sma3" ? sma3Checks : sma6Checks}
           onClose={() => setSmapeInspector(null)}
