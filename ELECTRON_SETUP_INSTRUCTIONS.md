@@ -12,7 +12,7 @@
 ### 2. Verify Database
 ```powershell
 # In PowerShell, run:
-C:\xampp1\mysql\bin\mysql.exe --port=3307 -u root smarttrack -e "SELECT COUNT(*) as products FROM products;"
+C:\xampp\mysql\bin\mysql.exe --port=3307 -u root smarttrack -e "SELECT COUNT(*) as products FROM products;"
 ```
 Should show: `10` (or your number of products)
 
@@ -79,7 +79,7 @@ http://localhost/SmartTrack/api/setup-test-users
 
 **Fix:** If it fails, run manually:
 ```powershell
-C:\xampp1\mysql\bin\mysql.exe --port=3307 -u root smarttrack -e "UPDATE users SET password = '\$2y\$10\$dummyhashhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh' WHERE id = 'U001';"
+C:\xampp\mysql\bin\mysql.exe --port=3307 -u root smarttrack -e "UPDATE users SET password = '\$2y\$10\$dummyhashhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh' WHERE id = 'U001';"
 ```
 
 ---
@@ -205,8 +205,8 @@ define('DB_PASS', '');            // No password (XAMPP default)
 
 ### XAMPP Error Logs
 ```
-Apache: C:\xampp1\apache\logs\error.log
-MySQL: C:\xampp1\mysql\data\mysql.err
+Apache: C:\xampp\apache\logs\error.log
+MySQL: C:\xampp\mysql\data\mysql.err
 PHP: Check browser response body
 ```
 
@@ -249,7 +249,7 @@ localStorage.getItem('st_token')
 # (Stop both Apache and MySQL, then start again)
 
 # 2. Reset database
-$xamppPath = "C:\xampp1\mysql\bin\mysql.exe"
+$xamppPath = "C:\xampp\mysql\bin\mysql.exe"
 & $xamppPath --port=3307 -u root smarttrack -e "DROP DATABASE smarttrack;"
 & $xamppPath --port=3307 -u root < smarttrack.sql
 

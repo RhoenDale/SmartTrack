@@ -19,6 +19,10 @@ declare global {
         platform: string;
         version: string;
       }>;
+      saveAsPdf?: (documentTitle: string) => Promise<{
+        canceled: boolean;
+        filePath?: string;
+      }>;
       toggleFullScreen: () => Promise<boolean | null>;
       log: (message: string, data?: unknown) => void;
       error: (message: string, error?: unknown) => void;

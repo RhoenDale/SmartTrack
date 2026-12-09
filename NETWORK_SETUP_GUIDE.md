@@ -51,7 +51,7 @@ Ethernet adapter:
 
 5. Find this section (around line 220):
    ```apache
-   <Directory "C:/xampp1/htdocs">
+   <Directory "C:/xampp/htdocs">
        Options Indexes FollowSymLinks Includes ExecCGI
        AllowOverride All
        Require all granted

@@ -15,17 +15,17 @@ SmartTrack verifies the service ports instead of assuming that a running process
 
 ```powershell
 # Windows XAMPP Control Panel
-C:\xampp1\xampp-control.exe
+C:\xampp\xampp-control.exe
 
 # Or command line
-C:\xampp1\apache\bin\httpd.exe -d C:\xampp1\apache -f C:\xampp1\apache\conf\httpd.conf
-C:\xampp1\mysql\bin\mysqld.exe --defaults-file=C:\xampp1\mysql\bin\my.ini --standalone
+C:\xampp\apache\bin\httpd.exe -d C:\xampp\apache -f C:\xampp\apache\conf\httpd.conf
+C:\xampp\mysql\bin\mysqld.exe --defaults-file=C:\xampp\mysql\bin\my.ini --standalone
 ```
 
 ### Verify XAMPP is Ready
 ```powershell
 # Check database
-C:\xampp1\mysql\bin\mysql.exe --port=3307 -u root smarttrack -e "SELECT COUNT(*) as products FROM products;"
+C:\xampp\mysql\bin\mysql.exe --port=3307 -u root smarttrack -e "SELECT COUNT(*) as products FROM products;"
 # Should show: 10 (or your product count)
 
 # Check Apache is responding
@@ -177,7 +177,7 @@ npm run dist
 
 This creates Intel and Apple Silicon macOS `.dmg` and `.zip` installers in `release/`. Start Apache and MySQL from XAMPP before using the app. The app does not attempt to start Windows XAMPP services on macOS.
 
-On Windows, automatic XAMPP startup uses `C:\xampp1` by default. Set `SMARTTRACK_XAMPP_DIR` before launching SmartTrack only if you move XAMPP to another location.
+On Windows, automatic XAMPP startup uses `C:\xampp` by default. Set `SMARTTRACK_XAMPP_DIR` before launching SmartTrack only if you move XAMPP to another location.
 
 ### Configuration
 

@@ -1,7 +1,7 @@
 // ─── Shared utilities, UI components and small modals used across pages ───────
 import React from "react";
 import { createPortal } from "react-dom";
-import { X, ArrowUpRight, ArrowDownRight, Package, Trash2, Eye, EyeOff, AlertTriangle, ShieldAlert, CircleCheck, Info, ChevronLeft, ChevronRight, Printer } from "lucide-react";
+import { X, ArrowUpRight, ArrowDownRight, Package, Trash2, Eye, EyeOff, AlertTriangle, ShieldAlert, CircleCheck, Info, ChevronLeft, ChevronRight, Printer, FileDown } from "lucide-react";
 import { getReorderUnits, hasUserRole, type Product, type StockStatus, type Transaction, type TxStatus, type TxType } from "./data";
 import type { ReceiptSettings } from "./api";
 
@@ -183,6 +183,8 @@ export function PrintPreviewDialog({
   onPrint: () => void;
 }) {
   const previewRef = React.useRef<HTMLDivElement>(null);
+  const [savingPdf, setSavingPdf] = React.useState(false);
+  const [pdfStatus, setPdfStatus] = React.useState<{ message: string; error: boolean } | null>(null);
 
   React.useEffect(() => {
     if (!open) return;
@@ -223,6 +225,41 @@ export function PrintPreviewDialog({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open, onClose]);
 
+  React.useEffect(() => {
+    if (open) setPdfStatus(null);
+  }, [open]);
+
+  const handleSavePdf = async () => {
+    setPdfStatus(null);
+    const smarttrack = window.smarttrack;
+    if (!smarttrack?.isElectron) {
+      onPrint();
+      return;
+    }
+
+    if (!smarttrack.saveAsPdf) {
+      setPdfStatus({ message: "PDF export is unavailable in this desktop app version.", error: true });
+      return;
+    }
+
+    setSavingPdf(true);
+    try {
+      const documentTitle = title.replace(/\s+preview$/i, "").trim() || "SmartTrack Report";
+      const result = await smarttrack.saveAsPdf(documentTitle);
+      if (result.canceled) return;
+      if (!result.filePath) throw new Error("The PDF was not saved.");
+      setPdfStatus({ message: `PDF saved to ${result.filePath}`, error: false });
+    } catch (error) {
+      console.error("PDF export failed:", error);
+      setPdfStatus({
+        message: error instanceof Error ? `Could not save PDF: ${error.message}` : "Could not save PDF.",
+        error: true,
+      });
+    } finally {
+      setSavingPdf(false);
+    }
+  };
+
   if (!open) return null;
 
   return createPortal(
@@ -259,17 +296,30 @@ export function PrintPreviewDialog({
         <header className="flex flex-shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
           <div>
             <h2 id="st-print-preview-title" className="text-sm font-bold text-foreground">{title}</h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">Choose a printer or Save as PDF in the print dialog.</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {window.smarttrack?.isElectron
+                ? "Print opens the printer dialog. Save as PDF opens a file picker."
+                : "Print opens the print dialog. To save a PDF, choose Save as PDF there."}
+            </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <button type="button" onClick={onClose} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted/50">
               Close
             </button>
+            <button type="button" onClick={() => void handleSavePdf()} disabled={savingPdf}
+              className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-bold text-foreground hover:bg-muted/50 disabled:cursor-wait disabled:opacity-60">
+              <FileDown size={13} /> {savingPdf ? "Saving PDF..." : "Save as PDF"}
+            </button>
             <button type="button" onClick={onPrint} className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-bold text-primary-foreground hover:opacity-90">
-              <Printer size={13} /> Print / Save PDF
+              <Printer size={13} /> Print
             </button>
           </div>
         </header>
+        {pdfStatus && (
+          <p role="status" aria-live="polite" className={`border-b border-border px-4 py-2 text-xs sm:px-6 ${pdfStatus.error ? "text-red-600 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400"}`}>
+            {pdfStatus.message}
+          </p>
+        )}
         <div className="st-print-preview-content flex-1 overflow-y-auto bg-muted/60 p-3 sm:p-6">
           <div className="mx-auto min-h-full w-full max-w-[210mm] bg-white p-4 text-slate-900 shadow-xl sm:p-8">
             <div ref={previewRef} />
