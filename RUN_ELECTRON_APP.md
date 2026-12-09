@@ -9,19 +9,23 @@
 - Test users setup
 
 ### Start XAMPP First
+You can run `start-smarttrack.bat` from the project folder; it starts Apache and MySQL when needed and waits for ports 80 and 3307 before opening SmartTrack. Electron also checks these ports when it starts.
+
+SmartTrack verifies the service ports instead of assuming that a running process is ready. If XAMPP's MySQL PID is still active but port 3307 is unavailable, stop that XAMPP service from Control Panel and check the MySQL log before retrying.
+
 ```powershell
 # Windows XAMPP Control Panel
-C:\xampp\xampp-control-panel.exe
+C:\xampp1\xampp-control.exe
 
 # Or command line
-C:\xampp\apache\bin\apache.exe
-C:\xampp\mysql\bin\mysqld.exe
+C:\xampp1\apache\bin\httpd.exe -d C:\xampp1\apache -f C:\xampp1\apache\conf\httpd.conf
+C:\xampp1\mysql\bin\mysqld.exe --defaults-file=C:\xampp1\mysql\bin\my.ini --standalone
 ```
 
 ### Verify XAMPP is Ready
 ```powershell
 # Check database
-C:\xampp\mysql\bin\mysql.exe -u root smarttrack -e "SELECT COUNT(*) as products FROM products;"
+C:\xampp1\mysql\bin\mysql.exe --port=3307 -u root smarttrack -e "SELECT COUNT(*) as products FROM products;"
 # Should show: 10 (or your product count)
 
 # Check Apache is responding
@@ -153,7 +157,7 @@ kill electron process, then run again
 # Build and create setup.exe
 npm run dist
 
-# Output: release/SmartTrack-Setup-<version>.exe
+# Output: C:\SmartTrack-release\SmartTrack-Setup-<version>.exe
 # This file can be distributed to users
 ```
 
@@ -173,7 +177,7 @@ npm run dist
 
 This creates Intel and Apple Silicon macOS `.dmg` and `.zip` installers in `release/`. Start Apache and MySQL from XAMPP before using the app. The app does not attempt to start Windows XAMPP services on macOS.
 
-On Windows, automatic XAMPP startup uses `C:\xampp` by default. Set `SMARTTRACK_XAMPP_DIR` before launching SmartTrack if XAMPP is installed elsewhere.
+On Windows, automatic XAMPP startup uses `C:\xampp1` by default. Set `SMARTTRACK_XAMPP_DIR` before launching SmartTrack only if you move XAMPP to another location.
 
 ### Configuration
 
@@ -192,7 +196,7 @@ dist/                 ← Compiled web files
 electron/main.cjs     ← Electron main process
 electron/preload.cjs  ← Preload script
 build/                ← Icons and resources
-release/              ← Installer output
+C:\SmartTrack-release ← Windows installer and unpacked app output
 ```
 
 ## Environment Variables

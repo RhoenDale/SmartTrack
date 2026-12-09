@@ -375,8 +375,8 @@ Setup Users: http://localhost/SmartTrack/api/setup-test-users
    - Connection messages
 
 3. **XAMPP Logs**
-   - `C:\xampp\apache\logs\error.log`
-   - `C:\xampp\mysql\data\mysql.err`
+   - `C:\xampp1\apache\logs\error.log`
+   - `C:\xampp1\mysql\data\mysql.err`
 
 ### If All Else Fails
 
