@@ -184,11 +184,10 @@ export function PrintPreviewDialog({
 }) {
   const previewRef = React.useRef<HTMLDivElement>(null);
   const [savingPdf, setSavingPdf] = React.useState(false);
-  const [pdfStatus, setPdfStatus] = React.useState<{ message: string; error: boolean } | null>(null);
+  const [actionStatus, setActionStatus] = React.useState<{ message: string; error: boolean } | null>(null);
 
   React.useEffect(() => {
     if (!open) return;
-
     const target = document.getElementById(targetId);
     if (!target) {
       previewRef.current?.replaceChildren(document.createTextNode("Unable to load the print preview. Close this window and try again."));
@@ -226,11 +225,11 @@ export function PrintPreviewDialog({
   }, [open, onClose]);
 
   React.useEffect(() => {
-    if (open) setPdfStatus(null);
+    if (open) setActionStatus(null);
   }, [open]);
 
   const handleSavePdf = async () => {
-    setPdfStatus(null);
+    setActionStatus(null);
     const smarttrack = window.smarttrack;
     if (!smarttrack?.isElectron) {
       onPrint();
@@ -238,7 +237,7 @@ export function PrintPreviewDialog({
     }
 
     if (!smarttrack.saveAsPdf) {
-      setPdfStatus({ message: "PDF export is unavailable in this desktop app version.", error: true });
+      setActionStatus({ message: "PDF export is unavailable in this desktop app version.", error: true });
       return;
     }
 
@@ -248,10 +247,10 @@ export function PrintPreviewDialog({
       const result = await smarttrack.saveAsPdf(documentTitle);
       if (result.canceled) return;
       if (!result.filePath) throw new Error("The PDF was not saved.");
-      setPdfStatus({ message: `PDF saved to ${result.filePath}`, error: false });
+      setActionStatus({ message: `PDF saved to ${result.filePath}`, error: false });
     } catch (error) {
       console.error("PDF export failed:", error);
-      setPdfStatus({
+      setActionStatus({
         message: error instanceof Error ? `Could not save PDF: ${error.message}` : "Could not save PDF.",
         error: true,
       });
@@ -298,7 +297,7 @@ export function PrintPreviewDialog({
             <h2 id="st-print-preview-title" className="text-sm font-bold text-foreground">{title}</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {window.smarttrack?.isElectron
-                ? "Print opens the printer dialog. Save as PDF opens a file picker."
+                ? "Review the document below before printing. The printer dialog may not include its own preview."
                 : "Print opens the print dialog. To save a PDF, choose Save as PDF there."}
             </p>
           </div>
@@ -315,9 +314,9 @@ export function PrintPreviewDialog({
             </button>
           </div>
         </header>
-        {pdfStatus && (
-          <p role="status" aria-live="polite" className={`border-b border-border px-4 py-2 text-xs sm:px-6 ${pdfStatus.error ? "text-red-600 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400"}`}>
-            {pdfStatus.message}
+        {actionStatus && (
+          <p role="status" aria-live="polite" className={`border-b border-border px-4 py-2 text-xs sm:px-6 ${actionStatus.error ? "text-red-600 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400"}`}>
+            {actionStatus.message}
           </p>
         )}
         <div className="st-print-preview-content flex-1 overflow-y-auto bg-muted/60 p-3 sm:p-6">

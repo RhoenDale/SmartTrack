@@ -453,9 +453,12 @@ function ReturnsPage({
     );
   };
 
-  // Separate customer return requests from direct broken write-offs
+  // Broken return dispositions also appear in the broken-stock view.
   const customerReturns = useMemo(() => returns.filter(r => r.returnType === "return"), [returns]);
-  const brokenRecords = useMemo(() => returns.filter(r => r.returnType === "adjustment"), [returns]);
+  const brokenRecords = useMemo(
+    () => returns.filter(r => r.returnType === "adjustment" || r.disposition === "broken"),
+    [returns]
+  );
 
   const pendingReturns = useMemo(
     () => customerReturns.filter(r => r.disposition === "pending"),
