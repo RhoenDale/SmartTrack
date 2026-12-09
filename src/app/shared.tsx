@@ -259,14 +259,14 @@ export function PrintPreviewDialog({
         <header className="flex flex-shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
           <div>
             <h2 id="st-print-preview-title" className="text-sm font-bold text-foreground">{title}</h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">Preview the current view before printing.</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">Choose a printer or Save as PDF in the print dialog.</p>
           </div>
           <div className="flex items-center gap-2">
             <button type="button" onClick={onClose} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted/50">
               Close
             </button>
             <button type="button" onClick={onPrint} className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-bold text-primary-foreground hover:opacity-90">
-              <Printer size={13} /> Print
+              <Printer size={13} /> Print / Save PDF
             </button>
           </div>
         </header>
@@ -1006,7 +1006,7 @@ export function Modal({
   onCloseRef.current = onClose;
 
   React.useEffect(() => {
-    if (hideCloseButton || !closeOnOverlay) return;
+    if (hideCloseButton) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       if (currentConfirmConfig !== null || document.querySelector('[data-st-confirm="true"]')) return;
@@ -1016,7 +1016,7 @@ export function Modal({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [hideCloseButton, closeOnOverlay]);
+  }, [hideCloseButton]);
 
   return (
     <div ref={modalRef} data-st-modal="true" className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-16 sm:items-center sm:pt-4">
@@ -1424,10 +1424,11 @@ export function NotificationPanel({
 
 // ─── Product Form Modal ───────────────────────────────────────────────────────
 export function ProductFormModal({
-  initial, inventory, categories, onClose, onSave, onAddCategory, suggestedBatchQty = 0,
+  initial, inventory, transactions = [], categories, onClose, onSave, onAddCategory, suggestedBatchQty = 0,
 }: {
   initial?: Product;
   inventory: Product[];
+  transactions?: Transaction[];
   categories: string[];
   onClose: () => void;
   onSave: (original: Product | null, updated: Product) => void;
@@ -1436,6 +1437,21 @@ export function ProductFormModal({
 }) {
   const isEdit = !!initial;
   const supplierListId = React.useId();
+
+  // Compute units sold per batchId from sale transactions (via batchesConsumed)
+  const soldPerBatch = React.useMemo<Record<string, number>>(() => {
+    const map: Record<string, number> = {};
+    for (const tx of transactions) {
+      if (tx.type !== "sale" || !tx.batchesConsumed) continue;
+      // Coerce both to string — productId arrives as a number from the API
+      if (initial && String(tx.productId) !== String(initial.id)) continue;
+      for (const bc of tx.batchesConsumed) {
+        map[bc.batchId] = (map[bc.batchId] ?? 0) + bc.qty;
+      }
+    }
+    return map;
+  }, [transactions, initial]);
+
   const supplierSuggestions = React.useMemo(() => {
     const suppliers = new Map<string, string>();
     inventory.forEach(product => {
@@ -1465,6 +1481,7 @@ export function ProductFormModal({
   const [newBatchQty, setNewBatchQty] = useState(suggestedBatchQty > 0 ? String(suggestedBatchQty) : "");
   const [newBatchExpiry, setNewBatchExpiry] = useState("");
   const [newBatchTotalCost, setNewBatchTotalCost] = useState("");
+  const [newBatchInputMode, setNewBatchInputMode] = useState<"unit" | "pack">("unit");
 
   const toggleCategory = (category: string) => {
     setSelectedCategories(current =>
@@ -1489,16 +1506,21 @@ export function ProductFormModal({
   };
 
   const handleAddBatch = () => {
-    const qty = parseInt(newBatchQty, 10);
-    if (!qty || qty <= 0) return;
+    const inputQty = parseInt(newBatchQty, 10);
+    if (!inputQty || inputQty <= 0) return;
+    const unitsPerPack = Math.max(1, parseInt(form.unitsPerPack, 10) || 1);
+    const qty = newBatchInputMode === "pack" ? inputQty * unitsPerPack : inputQty;
     const batchNum = batches.length + 1;
     const batchId = `${initial?.id ?? "NEW"}-B${Date.now()}-${batchNum}`;
     const expiryDate = newBatchExpiry.trim() ? parseExpiry(newBatchExpiry.trim()) : null;
     if (expiryDate && Number.isNaN(expiryDate.getTime())) return;
-    const totalCost = newBatchTotalCost.trim() !== "" ? parseFloat(newBatchTotalCost) : null;
-    const unitCost  = totalCost != null && qty > 0 ? parseFloat((totalCost / qty).toFixed(4)) : null;
+    // Batch cost is always the total paid for the whole batch regardless of input mode
+    const rawCost = newBatchTotalCost.trim() !== "" ? parseFloat(newBatchTotalCost) : null;
+    const totalCost = rawCost != null ? parseFloat(rawCost.toFixed(2)) : null;
+    const unitCost = totalCost != null && qty > 0 ? parseFloat((totalCost / qty).toFixed(4)) : null;
     const newBatch: ProductBatch = {
       batchId, qty,
+      originalQty: qty,
       expiry: expiryDate ? formatExpiryString(expiryDate) : null,
       expiryDate: expiryDate ? formatExpiryString(expiryDate) : null,
       receivedDate: new Date().toLocaleDateString("en-PH"),
@@ -1509,6 +1531,7 @@ export function ProductFormModal({
     setNewBatchQty("");
     setNewBatchExpiry("");
     setNewBatchTotalCost("");
+    setNewBatchInputMode("unit");
   };
 
   function handleRemoveBatch(batchId: string) {
@@ -1529,6 +1552,7 @@ export function ProductFormModal({
         currentBatches.push({
           batchId,
           qty: pendingQty,
+          originalQty: pendingQty,
           expiry: expiryDate ? formatExpiryString(expiryDate) : null,
           expiryDate: expiryDate ? formatExpiryString(expiryDate) : null,
           receivedDate: new Date().toLocaleDateString("en-PH"),
@@ -1568,15 +1592,20 @@ export function ProductFormModal({
   };
 
   return (
-    <Modal title={isEdit ? "Edit Product" : "Add New Product"} onClose={onClose} wide compact hideCloseButton>
+    <Modal title={isEdit ? "Edit Product" : "Add New Product"} onClose={onClose} wide compact closeOnOverlay={false}>
       <form onSubmit={handleSubmit} className="space-y-3">
         <details open className="group rounded-xl border border-border/80 bg-card">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-            <span>
-              <span className="block text-sm font-semibold text-foreground">Product details</span>
-              <span className="block text-[11px] text-muted-foreground">Name, barcode, supplier, and categories</span>
+            <span className="flex items-center gap-3">
+              <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary/10 text-primary flex-shrink-0">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 7H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2Z"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+              </span>
+              <span>
+                <span className="block text-sm font-semibold text-foreground">Product details</span>
+                <span className="block text-[11px] text-muted-foreground">Name, barcode, supplier, and categories</span>
+              </span>
             </span>
-            <span className="flex items-center justify-center w-7 h-7 rounded-full bg-muted/60 text-primary transition-transform group-open:rotate-180 text-base leading-none">⌄</span>
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-muted-foreground transition-transform group-open:rotate-180 flex-shrink-0"><polyline points="6 9 12 15 18 9"/></svg>
           </summary>
           <div className="space-y-3 border-t border-border/60 px-4 py-4">
         {isEdit && <FieldInput label="Product ID (auto-generated)" value={initial?.id ?? ""} onChange={() => {}} readOnly />}
@@ -1621,11 +1650,16 @@ export function ProductFormModal({
 
         <details className="group rounded-xl border border-border/80 bg-card">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-            <span>
-              <span className="block text-sm font-semibold text-foreground">Pricing & pack sizes</span>
-              <span className="block text-[11px] text-muted-foreground">Selling price, discount, unit, and pack pricing</span>
+            <span className="flex items-center gap-3">
+              <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex-shrink-0">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+              </span>
+              <span>
+                <span className="block text-sm font-semibold text-foreground">Pricing &amp; pack sizes</span>
+                <span className="block text-[11px] text-muted-foreground">Selling price, discount, unit, and pack pricing</span>
+              </span>
             </span>
-            <span className="flex items-center justify-center w-7 h-7 rounded-full bg-muted/60 text-primary transition-transform group-open:rotate-180 text-base leading-none">⌄</span>
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-muted-foreground transition-transform group-open:rotate-180 flex-shrink-0"><polyline points="6 9 12 15 18 9"/></svg>
           </summary>
           <div className="space-y-3 border-t border-border/60 px-4 py-4">
         <div className="grid grid-cols-2 gap-3">
@@ -1684,11 +1718,16 @@ export function ProductFormModal({
 
         <details open className="group rounded-xl border border-border/80 bg-card">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-            <span>
-              <span className="block text-sm font-semibold text-foreground">Stock & reorder</span>
-              <span className="block text-[11px] text-muted-foreground">Set the low-stock alert and manage received batches</span>
+            <span className="flex items-center gap-3">
+              <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-orange-500/10 text-orange-600 dark:text-orange-400 flex-shrink-0">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+              </span>
+              <span>
+                <span className="block text-sm font-semibold text-foreground">Stock &amp; reorder</span>
+                <span className="block text-[11px] text-muted-foreground">Set the low-stock alert and manage received batches</span>
+              </span>
             </span>
-            <span className="flex items-center justify-center w-7 h-7 rounded-full bg-muted/60 text-primary transition-transform group-open:rotate-180 text-base leading-none">⌄</span>
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-muted-foreground transition-transform group-open:rotate-180 flex-shrink-0"><polyline points="6 9 12 15 18 9"/></svg>
           </summary>
           <div className="space-y-3 border-t border-border/60 px-4 py-4">
         <FieldInput
@@ -1713,38 +1752,84 @@ export function ProductFormModal({
           </label>
           {batches.length > 0 && (
             <div className="bg-muted/30 border border-border rounded-xl overflow-hidden">
-              <div className="grid grid-cols-5 px-3 py-1.5 bg-muted/50 text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
-                <span>Batch ID</span><span>Qty</span><span>Expiry</span><span>Batch Cost</span><span>Unit Cost</span>
+              <div className="grid grid-cols-[1.4fr_0.8fr_0.8fr_0.9fr_1fr_1fr_auto] px-3 py-1.5 bg-muted/50 text-[10px] font-semibold text-muted-foreground uppercase tracking-wide gap-2">
+                <span>Batch ID</span>
+                <span>Received</span>
+                <span className="text-rose-500 dark:text-rose-400">Sold</span>
+                <span className="text-emerald-600 dark:text-emerald-400">Remaining</span>
+                <span>Expiry</span>
+                <span>Batch Cost</span>
+                <span />
               </div>
-              {sortBatchesFIFO(batches).map((b, i) => (
-                <div key={b.batchId} className={`grid grid-cols-5 px-3 py-2 text-xs items-center border-t border-border/40 ${i === 0 ? "bg-amber-50/50 dark:bg-amber-500/5" : ""}`}>
-                  <span className="text-muted-foreground font-mono text-[11px]">
-                    {i === 0 && <span className="text-amber-600 dark:text-amber-400 mr-1">▶</span>}{b.batchId}
-                  </span>
-                  <span className="font-bold text-foreground">{b.qty}</span>
-                  <span className={i === 0 ? "font-semibold text-amber-700 dark:text-amber-400" : "text-foreground"}>{b.expiry ?? "No expiry"}</span>
-                  <span className="text-foreground tabular-nums">
-                    {b.batchTotalCost != null ? `${PESO}${b.batchTotalCost.toFixed(2)}` : <span className="text-muted-foreground/60 italic">—</span>}
-                  </span>
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground tabular-nums">
-                      {b.unitCost != null ? `${PESO}${b.unitCost.toFixed(4)}` : "—"}
+              {sortBatchesFIFO(batches).map((b, i) => {
+                const soldFromBatch = soldPerBatch[b.batchId] ?? 0;
+                // Received = current remaining + units sold from this batch (reconstructed original qty)
+                const received = b.qty + soldFromBatch;
+                const sold = soldFromBatch;
+                return (
+                  <div key={b.batchId} className={`grid grid-cols-[1.4fr_0.8fr_0.8fr_0.9fr_1fr_1fr_auto] px-3 py-2 text-xs items-center border-t border-border/40 gap-2 ${i === 0 ? "bg-amber-50/50 dark:bg-amber-500/5" : ""}`}>
+                    {/* Batch ID */}
+                    <span className="text-muted-foreground font-mono text-[11px] truncate">
+                      {i === 0 && <span className="text-amber-600 dark:text-amber-400 mr-1">▶</span>}{b.batchId}
                     </span>
-                    <button type="button" onClick={() => handleRemoveBatch(b.batchId)} className="text-muted-foreground hover:text-red-500 transition-colors ml-2"><_X size={11} /></button>
+                    {/* Received */}
+                    <span className="font-semibold text-foreground tabular-nums">{received}</span>
+                    {/* Sold */}
+                    <span className={`tabular-nums font-semibold ${sold > 0 ? "text-rose-500 dark:text-rose-400" : "text-muted-foreground/50"}`}>
+                      {sold > 0 ? `−${sold}` : "—"}
+                    </span>
+                    {/* Remaining */}
+                    <span className={`tabular-nums font-bold ${b.qty === 0 ? "text-muted-foreground/50 line-through" : "text-emerald-600 dark:text-emerald-400"}`}>
+                      {b.qty}
+                    </span>
+                    {/* Expiry */}
+                    <span className={i === 0 ? "font-semibold text-amber-700 dark:text-amber-400" : "text-foreground"}>
+                      {b.expiry ?? <span className="text-muted-foreground/60 italic text-[10px]">No expiry</span>}
+                    </span>
+                    {/* Batch Cost */}
+                    <span className="text-foreground tabular-nums text-[11px]">
+                      {b.batchTotalCost != null
+                        ? <>{PESO}{b.batchTotalCost.toFixed(2)} <span className="text-muted-foreground font-normal">({PESO}{(b.unitCost ?? 0).toFixed(4)}/u)</span></>
+                        : <span className="text-muted-foreground/60 italic">—</span>}
+                    </span>
+                    {/* Delete */}
+                    <button type="button" onClick={() => handleRemoveBatch(b.batchId)} className="text-muted-foreground hover:text-red-500 transition-colors justify-self-end"><_X size={11} /></button>
                   </div>
-                </div>
-              ))}
-              <div className="px-3 py-1.5 border-t border-border/40 bg-muted/20 flex justify-between text-xs">
-                <span className="text-muted-foreground">Total Stock (base units)</span>
-                <span className="font-bold text-foreground">{getTotalStock(batches)} {form.unitLabel || "units"}</span>
-              </div>
+                );
+              })}
             </div>
           )}
           <div className="flex gap-2 items-end">
             <div className="flex-1">
-              <label className="block text-[10px] text-muted-foreground mb-1">Qty ({form.unitLabel || "base units"})</label>
-              <input type="number" value={newBatchQty} onChange={e => setNewBatchQty(e.target.value)} placeholder="e.g. 100" min={1}
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[10px] text-muted-foreground">Qty</label>
+                {parseInt(form.unitsPerPack, 10) > 1 && (
+                  <div className="flex items-center rounded-lg border border-slate-300/75 dark:border-white/12 bg-slate-200/85 dark:bg-[#08101d] p-0.5 gap-0.5 shadow-[inset_0_1px_2px_rgba(15,23,42,0.08)]">
+                    <button type="button"
+                      onClick={() => setNewBatchInputMode("unit")}
+                      title={form.unitLabel || "unit"}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors whitespace-nowrap max-w-[52px] truncate ${newBatchInputMode === "unit" ? "bg-white dark:bg-[#1a3154] text-blue-700 dark:text-blue-100 shadow-sm border border-blue-500/30" : "text-slate-500 dark:text-slate-400 hover:text-foreground"}`}>
+                      {form.unitLabel || "unit"}
+                    </button>
+                    <button type="button"
+                      onClick={() => setNewBatchInputMode("pack")}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors ${newBatchInputMode === "pack" ? "bg-white dark:bg-[#1a3154] text-blue-700 dark:text-blue-100 shadow-sm border border-blue-500/30" : "text-slate-500 dark:text-slate-400 hover:text-foreground"}`}>
+                      pack
+                    </button>
+                  </div>
+                )}
+              </div>
+              <input type="number" value={newBatchQty} onChange={e => setNewBatchQty(e.target.value)}
+                placeholder={newBatchInputMode === "pack" ? "e.g. 10 packs" : "e.g. 100"}
+                min={1}
                 className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all" />
+              {parseInt(form.unitsPerPack, 10) > 1 && parseInt(newBatchQty, 10) > 0 && (() => {
+                const upp = Math.max(1, parseInt(form.unitsPerPack, 10));
+                const inputQty = parseInt(newBatchQty, 10);
+                return newBatchInputMode === "pack"
+                  ? <p className="text-[10px] text-primary mt-0.5 tabular-nums">{inputQty} packs × {upp} = {inputQty * upp} {form.unitLabel || "units"}</p>
+                  : null;
+              })()}
             </div>
             <div className="flex-1">
               <label className="block text-[10px] text-muted-foreground mb-1">Expiry <span className="text-muted-foreground/60">(optional)</span></label>
@@ -1752,20 +1837,40 @@ export function ProductFormModal({
                 className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all" />
             </div>
             <div className="flex-1">
-              <label className="block text-[10px] text-muted-foreground mb-1">
-                Batch Cost ({PESO}) <span className="text-muted-foreground/60 font-normal">optional</span>
-              </label>
-              <input type="number" value={newBatchTotalCost} onChange={e => setNewBatchTotalCost(e.target.value)}
-                placeholder="e.g. 5000" min={0} step={0.01}
-                className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all" />
-              {newBatchTotalCost && newBatchQty && parseFloat(newBatchQty) > 0 && (
-                <p className="text-[10px] text-primary mt-0.5 tabular-nums">
-                  Unit cost: {PESO}{(parseFloat(newBatchTotalCost) / parseFloat(newBatchQty)).toFixed(4)}
-                </p>
-              )}
+              {(() => {
+                const upp = Math.max(1, parseInt(form.unitsPerPack, 10) || 1);
+                const inputQty = parseInt(newBatchQty, 10) || 0;
+                const baseUnits = newBatchInputMode === "pack" && upp > 1 ? inputQty * upp : inputQty;
+                const isPackMode = newBatchInputMode === "pack" && upp > 1;
+                return (
+                  <>
+                    <label className="block text-[10px] text-muted-foreground mb-1">
+                      Batch Cost ({PESO}){" "}
+                      <span className="text-muted-foreground/60 font-normal">
+                        {isPackMode && baseUnits > 0
+                          ? `— total for ${baseUnits} ${form.unitLabel || "units"}`
+                          : "optional — total paid"}
+                      </span>
+                    </label>
+                    <input type="number" value={newBatchTotalCost} onChange={e => setNewBatchTotalCost(e.target.value)}
+                      placeholder={isPackMode && baseUnits > 0 ? `total for ${baseUnits} ${form.unitLabel || "units"}` : "e.g. 5000"}
+                      min={0} step={0.01}
+                      className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all" />
+                    {newBatchTotalCost && baseUnits > 0 && (() => {
+                      const totalCost = parseFloat(newBatchTotalCost);
+                      const unitCost = totalCost / baseUnits;
+                      return (
+                        <p className="text-[10px] text-primary mt-0.5 tabular-nums">
+                          {PESO}{unitCost.toFixed(4)} / {form.unitLabel || "unit"}
+                        </p>
+                      );
+                    })()}
+                  </>
+                );
+              })()}
             </div>
             <button type="button" onClick={handleAddBatch}
-              className={`px-3 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 self-end mb-0 ${
+              className={`px-3 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 self-end ${
                 newBatchQty && parseInt(newBatchQty, 10) > 0
                   ? "bg-primary text-primary-foreground shadow-md ring-2 ring-primary/40 hover:opacity-90 animate-pulse"
                   : "bg-primary text-primary-foreground hover:opacity-90"
@@ -1773,21 +1878,22 @@ export function ProductFormModal({
               + Add Batch
             </button>
           </div>
-          <p className="text-[10px] text-muted-foreground">
-            Enter inventory in base units. Pack/box stock is calculated from the configured units per pack.
-          </p>
           {batches.length === 0 && !newBatchQty && (
             <p className="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1.5 font-medium">
               <_AlertTriangle size={12} className="flex-shrink-0" />
-              <span>Enter quantity in <strong>Qty</strong> above, then click <strong>+ Add Batch</strong> (or Save Changes) to set stock under FIFO.</span>
+              <span>Enter quantity above, then click <strong>+ Add Batch</strong> (or Save Changes) to set stock under FIFO.</span>
             </p>
           )}
-          {newBatchQty && parseInt(newBatchQty, 10) > 0 && (
-            <p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 font-medium">
-              <_Check size={12} className="flex-shrink-0" />
-              <span><strong>{parseInt(newBatchQty, 10).toLocaleString()} {form.unitLabel || "units"}</strong> will be added as a new stock batch when saved.</span>
-            </p>
-          )}
+          {newBatchQty && parseInt(newBatchQty, 10) > 0 && (() => {
+            const upp = Math.max(1, parseInt(form.unitsPerPack, 10) || 1);
+            const baseUnits = newBatchInputMode === "pack" ? parseInt(newBatchQty, 10) * upp : parseInt(newBatchQty, 10);
+            return (
+              <p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 font-medium">
+                <_Check size={12} className="flex-shrink-0" />
+                <span><strong>{baseUnits.toLocaleString()} {form.unitLabel || "units"}</strong> will be added as a new batch when saved.</span>
+              </p>
+            );
+          })()}
         </div>
           </div>
         </details>
@@ -2202,10 +2308,11 @@ export function NewSaleModal({
                 ariaLabel="Sale unit mode"
                 value={saleUnit}
                 onChange={setSaleUnit}
-                buttonClassName="py-2 text-sm"
+                size="sm"
+                buttonClassName="py-1 text-[11px]"
                 items={[
-                  { id: "unit", label: `1 ${selectedProduct.unitLabel ?? "unit"}` },
-                  { id: "pack", label: `1 pack/box (${unitsPerPack} units)`, disabled: unitsPerPack <= 1 },
+                  { id: "unit", label: selectedProduct.unitLabel ?? "unit" },
+                  { id: "pack", label: unitsPerPack > 1 ? `pack · ${unitsPerPack}u` : "pack", disabled: unitsPerPack <= 1 },
                 ]}
               />
             )}
@@ -2213,8 +2320,19 @@ export function NewSaleModal({
               <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Quantity</label>
               <input ref={quantityInputRef} type="number" min={selectedProduct ? 1 : undefined} value={qty} onChange={e => {
                 const value = e.target.value;
+                const parsed = parseInt(value, 10) || 0;
+                // Auto-switch to pack mode when qty is an exact non-zero multiple of unitsPerPack
+                if (saleUnit === "unit" && unitsPerPack > 1 && parsed > 0 && parsed % unitsPerPack === 0) {
+                  setSaleUnit("pack");
+                  setQty(String(parsed / unitsPerPack));
+                  const requested = (parsed / unitsPerPack) * unitsPerPack;
+                  if (selectedProduct && requested > selectedProduct.stock) {
+                    setStockLimit({ product: selectedProduct, requested, available: selectedProduct.stock });
+                  }
+                  return;
+                }
                 setQty(value);
-                const requested = (parseInt(value, 10) || 0) * (saleUnit === "pack" ? unitsPerPack : 1);
+                const requested = parsed * (saleUnit === "pack" ? unitsPerPack : 1);
                 if (selectedProduct && requested > selectedProduct.stock) {
                   setStockLimit({ product: selectedProduct, requested, available: selectedProduct.stock });
                 }
@@ -2226,6 +2344,18 @@ export function NewSaleModal({
                   addCurrentToCart();
                 }
               }} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30" />
+              {/* Pack breakdown hint — shown when in unit mode and qty spans at least one full pack */}
+              {saleUnit === "unit" && unitsPerPack > 1 && qtyNum >= unitsPerPack && (() => {
+                const packs = Math.floor(qtyNum / unitsPerPack);
+                const remainder = qtyNum % unitsPerPack;
+                const unitLabel = selectedProduct?.unitLabel ?? "unit";
+                return (
+                  <p className="mt-1 text-[11px] text-primary tabular-nums">
+                    = {packs} pack{packs !== 1 ? "s" : ""}
+                    {remainder > 0 ? ` + ${remainder} ${unitLabel}${remainder !== 1 ? "s" : ""}` : ""}
+                  </p>
+                );
+              })()}
             </div>
             {cart.length > 0 && (
               <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-3">

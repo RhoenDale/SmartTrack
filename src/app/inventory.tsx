@@ -416,7 +416,7 @@ const InventoryPage = memo(function InventoryPage({
         isOpen={showImportModal}
         onClose={() => setShowImportModal(false)}
         onSuccess={onReload}
-        showToast={showToast}
+        showToast={(msg, type) => showToast?.(msg, type === "error" ? "warning" : type)}
       />
       {confirmExportCsv && (
         <ConfirmDialog

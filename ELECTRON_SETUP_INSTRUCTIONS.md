@@ -12,7 +12,7 @@
 ### 2. Verify Database
 ```powershell
 # In PowerShell, run:
-C:\xampp\mysql\bin\mysql.exe -u root smarttrack -e "SELECT COUNT(*) as products FROM products;"
+C:\xampp1\mysql\bin\mysql.exe --port=3307 -u root smarttrack -e "SELECT COUNT(*) as products FROM products;"
 ```
 Should show: `10` (or your number of products)
 
@@ -79,7 +79,7 @@ http://localhost/SmartTrack/api/setup-test-users
 
 **Fix:** If it fails, run manually:
 ```powershell
-C:\xampp\mysql\bin\mysql.exe -u root smarttrack -e "UPDATE users SET password = '\$2y\$10\$dummyhashhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh' WHERE id = 'U001';"
+C:\xampp1\mysql\bin\mysql.exe --port=3307 -u root smarttrack -e "UPDATE users SET password = '\$2y\$10\$dummyhashhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh' WHERE id = 'U001';"
 ```
 
 ---
@@ -157,7 +157,7 @@ Invoke-WebRequest -Uri "http://localhost/SmartTrack/api/products" `
 | Service | Host | Port | Status |
 |---------|------|------|--------|
 | XAMPP Apache | localhost | 80 | Must be running |
-| XAMPP MySQL | 127.0.0.1 | 3306 | Must be running |
+| XAMPP MySQL | 127.0.0.1 | 3307 | Must be running |
 | Vite Dev Server | localhost | 5173 | Optional (for dev) |
 | Electron App | file:// | N/A | Loads local HTML |
 | API Base URL | http://localhost/SmartTrack/api | 80 | Used by Electron |
@@ -170,7 +170,7 @@ Invoke-WebRequest -Uri "http://localhost/SmartTrack/api/products" `
 
 ```php
 define('DB_HOST', '127.0.0.1');  // XAMPP default
-define('DB_PORT', '3306');        // MySQL default
+define('DB_PORT', '3307');        // Local XAMPP MySQL port
 define('DB_NAME', 'smarttrack');  // Database name
 define('DB_USER', 'root');        // MySQL root
 define('DB_PASS', '');            // No password (XAMPP default)
@@ -205,8 +205,8 @@ define('DB_PASS', '');            // No password (XAMPP default)
 
 ### XAMPP Error Logs
 ```
-Apache: C:\xampp\apache\logs\error.log
-MySQL: C:\xampp\mysql\data\mysql.err
+Apache: C:\xampp1\apache\logs\error.log
+MySQL: C:\xampp1\mysql\data\mysql.err
 PHP: Check browser response body
 ```
 
@@ -249,9 +249,9 @@ localStorage.getItem('st_token')
 # (Stop both Apache and MySQL, then start again)
 
 # 2. Reset database
-$xamppPath = "C:\xampp\mysql\bin\mysql.exe"
-& $xamppPath -u root smarttrack -e "DROP DATABASE smarttrack;"
-& $xamppPath -u root < smarttrack.sql
+$xamppPath = "C:\xampp1\mysql\bin\mysql.exe"
+& $xamppPath --port=3307 -u root smarttrack -e "DROP DATABASE smarttrack;"
+& $xamppPath --port=3307 -u root < smarttrack.sql
 
 # 3. Setup users again
 # Visit: http://localhost/SmartTrack/api/setup-test-users

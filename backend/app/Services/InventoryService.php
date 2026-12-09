@@ -406,7 +406,7 @@ class InventoryService
 
     /* ── Transaction formatting ───────────────────────────────────────────── */
 
-    public static function formatTransaction(array $tx): array
+    public static function formatTransaction(array $tx, ?array $preloadedBatches = null): array
     {
         $staffName = $tx['current_staff_name'] ?? $tx['staff'] ?? null;
 
@@ -432,12 +432,35 @@ class InventoryService
             }
         }
 
-        return [
+        // Load per-batch consumed quantities from transaction_batches for sale transactions.
+        // If a pre-loaded map was supplied (bulk fetch from the list endpoint), use it
+        // directly to avoid an N+1 query. Otherwise fall back to a single targeted query.
+        $batchesConsumed = null;
+        if (($tx['type'] ?? '') === 'sale' && !empty($tx['id'])) {
+            if ($preloadedBatches !== null) {
+                // $preloadedBatches is already filtered for this transaction_id
+                $batchesConsumed = !empty($preloadedBatches) ? $preloadedBatches : null;
+            } else {
+                $batchRows = \Illuminate\Support\Facades\DB::select(
+                    'SELECT batch_id, expiry_date, qty FROM transaction_batches WHERE transaction_id = ?',
+                    [$tx['id']]
+                );
+                if (!empty($batchRows)) {
+                    $batchesConsumed = array_map(fn($b) => [
+                        'batchId' => $b->batch_id,
+                        'expiry'  => $b->expiry_date ?? null,
+                        'qty'     => (int)$b->qty,
+                    ], $batchRows);
+                }
+            }
+        }
+
+        $formatted = [
             'id' => $tx['id'],
             'type' => $tx['type'],
             'saleGroupId' => $tx['sale_group_id'] ?? null,
             'product' => $tx['product_name'],
-            'productId' => $tx['product_id'],
+            'productId' => isset($tx['product_id']) ? (string)$tx['product_id'] : null,
             'qty' => (int)$tx['qty'],
             'saleQty' => isset($tx['sale_qty']) && $tx['sale_qty'] !== null ? (int)$tx['sale_qty'] : (int)$tx['qty'],
             'saleUnit' => $tx['sale_unit'] ?? 'unit',
@@ -459,6 +482,12 @@ class InventoryService
             'adjustmentReason' => $tx['adjustment_reason'] ?? null,
             'damagedQty' => isset($tx['damaged_qty']) ? (int)$tx['damaged_qty'] : null,
         ];
+
+        if ($batchesConsumed !== null) {
+            $formatted['batchesConsumed'] = $batchesConsumed;
+        }
+
+        return $formatted;
     }
 
     public static function formatReturnRecord(array $row): array

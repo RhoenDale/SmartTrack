@@ -149,8 +149,8 @@ dates.
 
 #### Option B: Using MySQL Command Line
 ```bash
-cd C:\xampp\htdocs\SmartTrack\api\migrations
-mysql -u root smarttrack < add_staff_id_to_transactions.sql
+cd C:\xampp1\htdocs\SmartTrack\api\migrations
+mysql --port=3307 -u root smarttrack < add_staff_id_to_transactions.sql
 ```
 
 ### Step 2: Verify the Migration
