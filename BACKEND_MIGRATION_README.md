@@ -82,8 +82,14 @@ of the user's assigned roles is active for the request.
 The backend runs under XAMPP (Apache + MySQL), the same as before:
 
 1. Start XAMPP Apache and MySQL.
-2. The API is available at `http://localhost/SmartTrack/api/...`.
-3. No frontend changes needed — the same API_BASE and token auth work.
+2. On first setup, copy `backend/.env.example` to `backend/.env` and set
+   `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` for the local MySQL account
+   and SmartTrack database. The example uses standard XAMPP defaults
+   (`smarttrack`, `root`, and an empty password).
+3. If Laravel config was cached before changing these values, clear it from
+   `backend/` with `C:\xampp\php\php.exe artisan config:clear`.
+4. The API is available at `http://localhost/SmartTrack/api/...`.
+5. No frontend changes needed — the same API_BASE and token auth work.
 
 To run Artisan commands (migrations, tinker, etc.):
 
