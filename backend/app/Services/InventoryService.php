@@ -162,6 +162,22 @@ class InventoryService
 
     /* ── Recycle bin helpers ──────────────────────────────────────────────── */
 
+    /**
+     * Join/filter condition for batches that still count as sellable stock:
+     * quantity remaining AND not past its expiry date. Expired batches are
+     * unsellable, so they must not inflate stock figures or stock alerts.
+     */
+    public static function sellableBatchSql(string $alias = 'b'): string
+    {
+        return "{$alias}.qty > 0 AND ({$alias}.expiry_date IS NULL OR {$alias}.expiry_date >= CURDATE())";
+    }
+
+    /** Condition for batches that are already past expiry but still on hand. */
+    public static function expiredBatchSql(string $alias = 'b'): string
+    {
+        return "{$alias}.qty > 0 AND {$alias}.expiry_date < CURDATE()";
+    }
+
     public static function productNotDeletedSql(string $alias = 'p'): string
     {
         static $hasDeletedAt = null;
@@ -315,7 +331,7 @@ class InventoryService
         $rows = DB::select(
             'SELECT p.name, p.reorder, p.units_per_pack, COALESCE(SUM(b.qty),0) AS stock
              FROM products p
-             LEFT JOIN product_batches b ON b.product_id = p.id
+             LEFT JOIN product_batches b ON b.product_id = p.id AND ' . self::sellableBatchSql('b') . '
              WHERE p.id = ?
              GROUP BY p.name, p.reorder, p.units_per_pack',
             [$productId]
@@ -345,8 +361,9 @@ class InventoryService
 
     /**
      * Attach computed fields to a product row:
-     *   stock, expiry, batches, categories, category, price, sale_price, unit_label,
-     *   units_per_pack, pack_price, reorder.
+     *   stock (sellable units — expired batches excluded), sellableStock, expiredQty,
+     *   expiredBatchCount, earliestExpiredExpiry, expiry, batches, categories, category,
+     *   price, sale_price, unit_label, units_per_pack, pack_price, reorder.
      */
     public static function enrichProduct(array $product): array
     {
@@ -358,15 +375,28 @@ class InventoryService
             [$product['id']]
         );
 
-        $stock = 0;
-        $earliestExpiry = null;
+        $sellableStock = 0;
+        $expiredQty = 0;
+        $expiredBatchCount = 0;
+        $earliestExpiry = null;        // earliest expiry among batches still sellable
+        $earliestExpiredExpiry = null;  // earliest expiry among already-expired batches
+        $today = date('Y-m-d');
         $batchArr = [];
 
         foreach ($batches as $b) {
             $b = (array)$b;
-            $stock += (int)$b['qty'];
-            if ($b['expiry_date'] !== null && ($earliestExpiry === null || $b['expiry_date'] < $earliestExpiry)) {
-                $earliestExpiry = $b['expiry_date'];
+            $isExpired = $b['expiry_date'] !== null && $b['expiry_date'] < $today;
+            if ($isExpired) {
+                $expiredQty += (int)$b['qty'];
+                $expiredBatchCount++;
+                if ($earliestExpiredExpiry === null || $b['expiry_date'] < $earliestExpiredExpiry) {
+                    $earliestExpiredExpiry = $b['expiry_date'];
+                }
+            } else {
+                $sellableStock += (int)$b['qty'];
+                if ($b['expiry_date'] !== null && ($earliestExpiry === null || $b['expiry_date'] < $earliestExpiry)) {
+                    $earliestExpiry = $b['expiry_date'];
+                }
             }
             $batchArr[] = [
                 'batchId' => $b['batch_id'],
@@ -374,13 +404,23 @@ class InventoryService
                 'expiry' => $b['expiry_date'] ? date('m/d/Y', strtotime($b['expiry_date'])) : null,
                 'expiryDate' => $b['expiry_date'],
                 'receivedDate' => date('m/d/Y', strtotime($b['received_date'])),
+                'receivedDateIso' => $b['received_date'],
+                'expired' => $isExpired,
                 'batchTotalCost' => $b['batch_total_cost'] !== null ? (float)$b['batch_total_cost'] : null,
                 'unitCost' => $b['unit_cost'] !== null ? (float)$b['unit_cost'] : null,
             ];
         }
 
-        $product['stock'] = $stock;
+        // Stock shown to the app is sellable stock: expired batches cannot be
+        // sold, so they must not mask a real shortage or pad stock levels.
+        $product['stock'] = $sellableStock;
+        $product['sellableStock'] = $sellableStock;
+        $product['expiredQty'] = $expiredQty;
+        $product['expiredBatchCount'] = $expiredBatchCount;
         $product['expiry'] = $earliestExpiry ? date('m/d/Y', strtotime($earliestExpiry)) : '—';
+        $product['earliestExpiredExpiry'] = $earliestExpiredExpiry
+            ? date('m/d/Y', strtotime($earliestExpiredExpiry))
+            : null;
         $product['batches'] = $batchArr;
 
         $categoryRows = DB::select(
@@ -532,8 +572,19 @@ class InventoryService
 
     /* ── Sale expiry gate ────────────────────────────────────────────────── */
 
+    /** Reads the configurable sale-block threshold (default 30 days). */
+    public static function expiryBlockDays(): int
+    {
+        static $cached = null;
+        if ($cached !== null) return $cached;
+        $row = DB::selectOne("SELECT value FROM tax_settings WHERE setting_key = 'expiry_block_days' LIMIT 1");
+        $cached = $row ? max(0, (int)$row->value) : 30;
+        return $cached;
+    }
+
     public static function assertSaleBatchesSafe(string $productName, array $consumed): void
     {
+        $blockDays = self::expiryBlockDays();
         $todayMidnight = strtotime(date('Y-m-d'));
         foreach ($consumed as $batch) {
             $expiryRaw = $batch['expiry'] ?? null;
@@ -551,9 +602,9 @@ class InventoryService
                     "Cannot sell \"{$productName}\" — batch (ID: {$batchId}) has already EXPIRED on {$expiryFmt}. Remove this batch from inventory immediately."
                 );
             }
-            if ($daysLeft <= 30) {
+            if ($blockDays > 0 && $daysLeft <= $blockDays) {
                 throw new DomainException(
-                    "Cannot sell \"{$productName}\" — batch (ID: {$batchId}) expires in {$daysLeft} day" . ($daysLeft === 1 ? '' : 's') . " ({$expiryFmt}). Products within 30 days of expiry cannot be sold. Please remove or update this batch."
+                    "Cannot sell \"{$productName}\" — batch (ID: {$batchId}) expires in {$daysLeft} day" . ($daysLeft === 1 ? '' : 's') . " ({$expiryFmt}). Products within {$blockDays} days of expiry cannot be sold. Please remove or update this batch."
                 );
             }
         }

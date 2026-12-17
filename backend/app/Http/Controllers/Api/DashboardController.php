@@ -35,7 +35,7 @@ class DashboardController extends Controller
         $stockRows = DB::select(
             "SELECT p.id, p.status, MIN(b.expiry_date) AS earliest_expiry
              FROM products p
-             LEFT JOIN product_batches b ON b.product_id = p.id AND b.qty > 0
+             LEFT JOIN product_batches b ON b.product_id = p.id AND " . InventoryService::sellableBatchSql('b') . "
              WHERE " . InventoryService::productNotDeletedSql('p') . "
              GROUP BY p.id, p.status"
         );
@@ -120,28 +120,33 @@ class DashboardController extends Controller
             ];
         }, $recRows);
 
-        // Stock KPIs
+        // Stock KPIs — sellable stock only; expired batches are counted separately.
         $allRows = DB::select(
             "SELECT p.id, p.name, p.status, p.reorder,
                     COALESCE(SUM(b.qty),0) AS stock,
                     MIN(b.expiry_date)     AS earliest_expiry
              FROM products p
-             LEFT JOIN product_batches b ON b.product_id = p.id AND b.qty > 0
+             LEFT JOIN product_batches b ON b.product_id = p.id AND " . InventoryService::sellableBatchSql('b') . "
              WHERE " . InventoryService::productNotDeletedSql('p') . "
              GROUP BY p.id, p.name, p.status, p.reorder"
         );
+        $expired = (int)(DB::selectOne(
+            "SELECT COUNT(DISTINCT b.product_id) AS c
+             FROM product_batches b
+             JOIN products p ON p.id = b.product_id
+             WHERE " . InventoryService::expiredBatchSql('b') . "
+               AND " . InventoryService::productNotDeletedSql('p')
+        )->c ?? 0);
         $allProducts = array_map(fn($r) => (array)$r, $allRows);
         $totalUnits = array_sum(array_column($allProducts, 'stock'));
         $lowStockCount = count(array_filter($allProducts, fn($p) => in_array($p['status'], ['out_of_stock', 'critical', 'low'])));
         $criticalCount = count(array_filter($allProducts, fn($p) => $p['status'] === 'critical'));
 
-        $now = time();
-        $expired = $within30 = $within90 = 0;
+        $within30 = $within90 = 0;
         foreach ($allProducts as $p) {
             if (!$p['earliest_expiry']) continue;
-            $days = ($now - strtotime($p['earliest_expiry'])) / 86400 * -1;
-            if ($days <= 0) $expired++;
-            elseif ($days <= 30) $within30++;
+            $days = (strtotime($p['earliest_expiry']) - strtotime(date('Y-m-d'))) / 86400;
+            if ($days <= 30) $within30++;
             elseif ($days <= 90) $within90++;
         }
 

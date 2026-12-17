@@ -541,6 +541,17 @@ export const receiptSettingsApi = {
   getPublic: () => get<PublicBusinessSettings>('/settings/public'),
 };
 
+// ─── Expiry threshold settings ────────────────────────────────────────────────
+export interface ExpirySettings {
+  expiryBlockDays: number;   // days before expiry when sale is blocked
+  nearlyExpiryDays: number;  // days before expiry when "nearly expired" alert fires
+}
+
+export const expirySettingsApi = {
+  get:    () => get<ExpirySettings>('/settings/expiry'),
+  update: (data: ExpirySettings) => put<ExpirySettings & { message: string }>('/settings/expiry', data),
+};
+
 // ─── Dashboard ────────────────────────────────────────────────────────────────
 export interface CashierDashboardSummary {
   todayRevenue: number;
@@ -690,10 +701,15 @@ export const financialApi = {
 };
 
 // ─── Stock Alerts ─────────────────────────────────────────────────────────────
+// Stock-level alerts count only sellable (non-expired) batches. Batch listings
+// are grouped by freshness: newly stocked, old stock, and expired batches.
 export const stockAlertsApi = {
-  all:    () => get('/stock-alerts'),
-  stock:  () => get('/stock-alerts/stock'),
-  expiry: () => get('/stock-alerts/expiry'),
+  all:      () => get('/stock-alerts'),
+  stock:    () => get('/stock-alerts/stock'),
+  expiry:   () => get('/stock-alerts/expiry'),
+  newStock: () => get('/stock-alerts/new'),
+  oldStock: () => get('/stock-alerts/old'),
+  expired:  () => get('/stock-alerts/expired'),
 };
 
 

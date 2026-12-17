@@ -43,6 +43,8 @@ Route::get('/auth/me', [AuthController::class, 'me'])->middleware('auth.token');
 // Settings (public receipt info — no auth)
 Route::get('/settings/public', [SettingsController::class, 'public']);
 Route::get('/settings/receipt', [SettingsController::class, 'receipt'])->middleware('auth.token');
+Route::get('/settings/expiry',  [SettingsController::class, 'getExpiry'])->middleware('auth.token');
+Route::put('/settings/expiry',  [SettingsController::class, 'updateExpiry'])->middleware('auth.token');
 
 // Activity
 Route::get('/activity', [ActivityController::class, 'index'])->middleware('auth.token');

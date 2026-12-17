@@ -1,6 +1,6 @@
 import { memo, useCallback, useState, useEffect, useRef, useMemo } from "react";
 import { Search, Plus, Pencil, Trash2, Download, Upload } from "lucide-react";
-import { getReorderUnits, hasUserRole, sortBatchesByExpiry, type Product, type Transaction } from "./data";
+import { batchIsExpired, getReorderUnits, hasUserRole, sortBatchesByExpiry, startOfToday, type Product, type Transaction } from "./data";
 import { fmt, StockBadge, ConfirmDialog, SegmentedTabs, InfoTip } from "./shared";
 import { ProductImportModal } from "./product-import-modal";
 
@@ -123,7 +123,7 @@ const InventoryRow = memo(function InventoryRow({
       </td>
       <td className="px-4 py-3 whitespace-nowrap">
         <div className="flex items-center gap-1.5">
-          <StockBadge status={item.status} />
+          <StockBadge status={item.status} expiredQty={item.expiredQty} />
           {canModify ? (
             <>
               <button onClick={() => onEditProduct(item)} className="p-1 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors" title="Edit product">
@@ -245,7 +245,13 @@ const InventoryPage = memo(function InventoryPage({
           item.category.toLowerCase().includes(q) ||
           (item.barcode ?? "").toLowerCase().includes(q) ||
           item.id.toLowerCase().includes(q);
-        const mf = statusFilter === "all" || item.status === statusFilter;
+        const hasExpired = (item.expiredQty ?? 0) > 0;
+        const mf =
+          statusFilter === "all"
+            ? true
+            : statusFilter === "expired_stock"
+            ? hasExpired
+            : item.status === statusFilter;
         return ms && mf;
       });
     },
@@ -362,10 +368,16 @@ const InventoryPage = memo(function InventoryPage({
             onChange={setStatusFilter}
             className="flex-wrap"
             buttonClassName="font-bold"
-            items={["all", "out_of_stock", "critical", "low", "moderate", "good"].map(f => ({
-              id: f,
-              label: f === "out_of_stock" ? "Out of Stock" : f.charAt(0).toUpperCase() + f.slice(1),
-            }))}
+            items={[
+              ...["all", "out_of_stock", "critical", "low", "moderate", "good"].map(f => ({
+                id: f,
+                label: f === "out_of_stock" ? "Out of Stock" : f.charAt(0).toUpperCase() + f.slice(1),
+              })),
+              {
+                id: "expired_stock",
+                label: "Expired stock",
+              },
+            ]}
           />
         </div>
       </div>

@@ -24,6 +24,8 @@ export interface ProductBatch {
   expiry:         string | null;   // "MM/DD/YYYY", or null when no expiry applies
   expiryDate:     string | null;   // "YYYY-MM-DD" from API, or null when no expiry applies
   receivedDate:   string;   // "MM/DD/YYYY"
+  receivedDateIso?: string;  // "YYYY-MM-DD" from API
+  expired?:       boolean;  // true when the batch is past its expiry date
   batchTotalCost?: number | null; // total paid to supplier for this batch
   unitCost?:       number | null; // batchTotalCost / original qty
 }
@@ -43,8 +45,12 @@ export interface Product {
   unitLabel?:   string;
   unitsPerPack?: number;
   packPrice?:   number | null;
-  expiry:       string;      // earliest batch expiry "MM/DD/YYYY"
+  expiry:       string;      // earliest expiry of non-expired batches, "MM/DD/YYYY"
   status:       StockStatus;
+  sellableStock?: number;    // units in batches that have not expired
+  expiredQty?:  number;      // units sitting in expired batches
+  expiredBatchCount?: number;
+  earliestExpiredExpiry?: string | null;
   batches:      ProductBatch[];
 }
 
@@ -287,6 +293,62 @@ export function getEarliestExpiry(batches: ProductBatch[]): string {
 export function getTotalStock(batches: ProductBatch[]): number {
   return batches.reduce((sum, b) => sum + b.qty, 0);
 }
+
+/** Start of the current local day, in milliseconds. */
+export function startOfToday(): number {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+/** True when a batch is past its expiry date (batches without expiry never expire). */
+export function batchIsExpired(batch: ProductBatch, today = startOfToday()): boolean {
+  if (batch.expired === true) return true;
+  if (!batch.expiryDate) return false;
+  const t = parseExpiry(batch.expiryDate).getTime();
+  return Number.isFinite(t) && t < today;
+}
+
+/** Units held in batches that have not expired — the stock that can still be sold. */
+export function getSellableStock(product: Pick<Product, "batches" | "stock" | "sellableStock">): number {
+  const live = (product.batches ?? []).filter(b => b.qty > 0);
+  if (live.length === 0) return 0;
+  const today = startOfToday();
+  return live.reduce((sum, b) => (batchIsExpired(b, today) ? sum : sum + b.qty), 0);
+}
+
+/** Units held in batches that already expired — unusable until the batch is cleared. */
+export function getExpiredQty(product: Pick<Product, "batches" | "expiredQty">): number {
+  const live = (product.batches ?? []).filter(b => b.qty > 0);
+  if (live.length === 0) return product.expiredQty ?? 0;
+  const today = startOfToday();
+  return live.reduce((sum, b) => (batchIsExpired(b, today) ? sum + b.qty : sum), 0);
+}
+
+/** Receipt time of a batch, used to tell newly stocked items from old stock. */
+export function batchReceivedTime(batch: ProductBatch): number {
+  const source = batch.receivedDateIso ?? batch.receivedDate;
+  const t = parseExpiry(source).getTime();
+  return Number.isFinite(t) ? t : 0;
+}
+
+/** Expiry time of a batch, or null when the batch has no expiry date. */
+export function batchExpiryTime(batch: ProductBatch): number | null {
+  if (!batch.expiryDate) return null;
+  const t = parseExpiry(batch.expiryDate).getTime();
+  return Number.isFinite(t) ? t : null;
+}
+
+/** Stock tier derived from sellable units — mirrors the backend rule. */
+export function computeStockTier(stock: number, reorderUnits: number): StockStatus {
+  if (stock <= 0) return "out_of_stock";
+  if (reorderUnits <= 0) return "good";
+  if (stock < reorderUnits * 0.4) return "critical";
+  if (stock < reorderUnits) return "low";
+  if (stock < reorderUnits * 1.5) return "moderate";
+  return "good";
+}
+
 
 export function getReorderUnits(product: Pick<Product, "reorder" | "unitsPerPack">): number {
   return product.reorder * Math.max(1, product.unitsPerPack ?? 1);

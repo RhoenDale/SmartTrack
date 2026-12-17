@@ -1156,6 +1156,8 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
   }, [isAdmin, isInventoryManager]);
 
   useEffect(() => {
+    // Cashiers cannot act on stock alerts — don't show the popup to them
+    if (isCashier) return;
     if (systemAlert && !notifs.some(notification => notification.id === systemAlert.id)) {
       setSystemAlert(null);
       return;
@@ -1173,7 +1175,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
     if (!nextAlert) return;
     seenOutOfStockAlerts.current.add(nextAlert.id);
     setSystemAlert(nextAlert);
-  }, [inventory, notifs, systemAlert]);
+  }, [inventory, notifs, systemAlert, isCashier]);
 
   // Listen for global navigation events (used by dashboard widgets)
   useEffect(() => {
@@ -1793,6 +1795,20 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
     setEditingProduct(product);
   }, [navigateTo, isInventoryManager]);
 
+  const handleRemoveExpiredBatch = useCallback(async (productId: string, batchId: string) => {
+    await productsApi.deleteBatch(productId, batchId);
+    // Update local inventory: remove the batch from the product and recompute stock/expiredQty
+    setInventory(prev => prev.map(p => {
+      if (String(p.id) !== String(productId)) return p;
+      const updatedBatches = (p.batches ?? []).filter(b => b.batchId !== batchId);
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const sellable = updatedBatches.filter(b => b.qty > 0 && (!b.expiryDate || new Date(b.expiryDate) >= today)).reduce((s, b) => s + b.qty, 0);
+      const expiredQty = updatedBatches.filter(b => b.qty > 0 && b.expiryDate && new Date(b.expiryDate) < today).reduce((s, b) => s + b.qty, 0);
+      return normalizeProduct({ ...p, batches: updatedBatches, stock: sellable, expiredQty });
+    }));
+    showHubToast(`Expired batch ${batchId} removed`, "success");
+  }, [showHubToast]);
+
   const handleOpenAddProduct = useCallback(() => {
     if (!isInventoryManager) return;
     setShowAddProduct(true);
@@ -2001,7 +2017,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
   const [measuredOrbWidth, setMeasuredOrbWidth] = useState<number>(102);
 
   const toastOpen       = !showNavStyleModal && !confirmOpen && hubToast !== null && !trackHubOpen && !trackHubAssistantOpen && !trackHubAlertPeekOpen && !trackHubActivitiesOpen;
-  const systemAlertOpen = !showNavStyleModal && navMode === "island" && !confirmOpen && !trackHubOpen && !trackHubAssistantOpen && !trackHubAlertPeekOpen && !trackHubActivitiesOpen && !toastOpen && systemAlert !== null;
+  const systemAlertOpen = !showNavStyleModal && navMode === "island" && !confirmOpen && !trackHubOpen && !trackHubAssistantOpen && !trackHubAlertPeekOpen && !trackHubActivitiesOpen && !toastOpen && systemAlert !== null && !isCashier;
   const baseCollapsedWidth = measuredPillWidth;
   const collapsedPillWidth = `${baseCollapsedWidth}px`;
   const activitiesHeight = `${Math.min(312, 86 + Math.max(1, liveActivities.length) * 66)}px`;
@@ -4431,7 +4447,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
               showToast={showHubToast}
               onAddSale={handleOpenAddSale} onAddReturn={setReturningTx} onViewInvoice={setViewingInvoice} />}
             {page === "analytics"    && allowedPages.includes("analytics")    && <AnalyticsPage inventory={inventory} transactions={transactions} userRoles={userRoles} onEditProduct={handleStockAlertEditProduct} showToast={showHubToast} />}
-            {page === "stock-alerts" && allowedPages.includes("stock-alerts") && <StockAlertsPage inventory={inventory} onGoToInventory={handleGoToInventory} onEditProduct={handleStockAlertEditProduct} userRoles={userRoles} />}
+            {page === "stock-alerts" && allowedPages.includes("stock-alerts") && <StockAlertsPage inventory={inventory} onGoToInventory={handleGoToInventory} onEditProduct={handleStockAlertEditProduct} onRemoveExpiredBatch={isInventoryManager ? handleRemoveExpiredBatch : undefined} userRoles={userRoles} />}
             {page === "reports"      && allowedPages.includes("reports")      && <ReportsPage inventory={inventory} transactions={transactions} user={user} />}
             {page === "returns"      && allowedPages.includes("returns")      && (
               <ReturnsPage user={user} inventory={inventory} onDispositionComplete={handleReturnDispositionComplete} />
@@ -4551,7 +4567,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
           onResetPassword={handleResetPassword}
           onUpdateProfile={handleUpdateProfile}
         />}
-        {navMode === "sidebar" && !showNavStyleModal && systemAlert && (
+        {navMode === "sidebar" && !showNavStyleModal && systemAlert && !isCashier && (
           <Modal title={systemAlert.title} onClose={() => setSystemAlert(null)} wide closeOnOverlay={false}>
             <div className="space-y-4">
               <p className="text-sm text-foreground">{systemAlert.body}</p>

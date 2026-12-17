@@ -1114,7 +1114,7 @@ export function DeleteConfirmModal({
   );
 }
 
-export function StockBadge({ status }: { status: StockStatus }) {
+export function StockBadge({ status, expiredQty }: { status: StockStatus; expiredQty?: number }) {
   const cls: Record<StockStatus, string> = {
     out_of_stock: "bg-red-500/10 text-red-700 border-red-200/80 dark:bg-red-500/20 dark:text-red-300 dark:border-red-500/30",
     good: "bg-teal-500/10 text-teal-700 border-teal-200/80 dark:bg-teal-500/20 dark:text-teal-300 dark:border-teal-500/30",
@@ -1123,7 +1123,16 @@ export function StockBadge({ status }: { status: StockStatus }) {
     critical: "bg-rose-500/10 text-rose-700 border-rose-200/80 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/30",
   };
   const label = status === "out_of_stock" ? "Out of Stock" : status.charAt(0).toUpperCase() + status.slice(1);
-  return <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold tracking-wide border shadow-2xs ${cls[status]}`}>{label}</span>;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold tracking-wide border shadow-2xs ${cls[status]}`}>{label}</span>
+      {expiredQty != null && expiredQty > 0 && (
+        <span className="inline-flex items-center gap-0.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold tracking-wide border bg-purple-500/10 text-purple-700 border-purple-200/80 dark:bg-purple-500/20 dark:text-purple-300 dark:border-purple-500/30 shadow-2xs">
+          ⚠ Expired stock
+        </span>
+      )}
+    </span>
+  );
 }
 
 export function TxBadge({ status }: { status: TxStatus }) {

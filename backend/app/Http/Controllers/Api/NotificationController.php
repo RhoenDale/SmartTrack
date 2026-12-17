@@ -102,15 +102,32 @@ class NotificationController extends Controller
                )"
         );
 
+        $sellableJoin = 'b.product_id = p.id AND ' . InventoryService::sellableBatchSql('b');
+
         $products = DB::select(
             'SELECT p.id, p.name, p.status, p.reorder, p.units_per_pack,
                     COALESCE(SUM(b.qty),0) AS stock,
                     MIN(b.expiry_date) AS earliest_expiry
              FROM products p
-             LEFT JOIN product_batches b ON b.product_id = p.id AND b.qty > 0
+             LEFT JOIN product_batches b ON ' . $sellableJoin . '
              ' . ($softDeleteEnabled ? 'WHERE p.deleted_at IS NULL' : '') . '
              GROUP BY p.id, p.name, p.status, p.reorder, p.units_per_pack'
         );
+
+        // Batches already past expiry, keyed by product, so "Expired" alerts
+        // come from real expired stock instead of the sellable expiry window.
+        $expiredMap = [];
+        $expiredRows = DB::select(
+            'SELECT b.product_id, MIN(b.expiry_date) AS earliest_expired
+             FROM product_batches b
+             JOIN products p ON p.id = b.product_id
+             WHERE ' . InventoryService::expiredBatchSql('b') . '
+               ' . ($softDeleteEnabled ? 'AND p.deleted_at IS NULL' : '') . '
+             GROUP BY b.product_id'
+        );
+        foreach ($expiredRows as $e) {
+            $expiredMap[$e->product_id] = $e->earliest_expired;
+        }
 
         foreach ($products as $p) {
             $p = (array)$p;
@@ -143,14 +160,14 @@ class NotificationController extends Controller
             ];
             $currentExpiryTitle = null;
 
-            if ($p['earliest_expiry']) {
+            if (!empty($expiredMap[$p['id']])) {
+                $title = $currentExpiryTitle = $expiryTitles[0];
+                $body = "Batch expired on " . date('m/d/Y', strtotime($expiredMap[$p['id']])) . ". Remove from shelf immediately.";
+                $this->upsertNotification('alert', $title, $body, $p['id']);
+            } elseif ($p['earliest_expiry']) {
                 $expTs = strtotime($p['earliest_expiry']);
                 $daysLeft = ($expTs - $today) / 86400;
-                if ($daysLeft <= 0) {
-                    $title = $currentExpiryTitle = $expiryTitles[0];
-                    $body = "Batch expired on " . date('m/d/Y', $expTs) . ". Remove from shelf immediately.";
-                    $this->upsertNotification('alert', $title, $body, $p['id']);
-                } elseif ($daysLeft <= 30) {
+                if ($daysLeft <= 30) {
                     $title = $currentExpiryTitle = $expiryTitles[1];
                     $body = "Expires " . date('m/d/Y', $expTs) . " — within 30 days. Prioritize sales.";
                     $this->upsertNotification('alert', $title, $body, $p['id']);
