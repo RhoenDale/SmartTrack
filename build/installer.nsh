@@ -24,6 +24,7 @@ Var SmartTrackXamppDir
 Var SmartTrackHtdocs
 Var SmartTrackMysqlPort
 Var SmartTrackDbName
+Var SmartTrackXamppExePath
 Var SmartTrackCtlXamppDir
 Var SmartTrackCtlXamppBrowse
 Var SmartTrackCtlXamppStatus
@@ -204,7 +205,34 @@ FunctionEnd
 !ifndef BUILD_UNINSTALLER
 
 
-; Make sure XAMPP exists; offer the bundled installer when it is missing.
+; Official XAMPP 8.3.37 x64 installer sources, tried in order.
+!define SMARTTRACK_XAMPP_URL1 "https://downloads.sourceforge.net/project/xampp/XAMPP%20Windows/8.3.37/xampp-windows-x64-8.3.37-0-VC16-installer.exe"
+!define SMARTTRACK_XAMPP_URL2 "https://sourceforge.net/projects/xampp/files/XAMPP%20Windows/8.3.37/xampp-windows-x64-8.3.37-0-VC16-installer.exe/download"
+!define SMARTTRACK_XAMPP_URL3 "http://downloads.sourceforge.net/project/xampp/XAMPP%20Windows/8.3.37/xampp-windows-x64-8.3.37-0-VC16-installer.exe"
+
+; Locate a XAMPP installer that already exists on this machine:
+; bundled at resources\xampp\xampp-setup.exe, or any xampp-*-installer.exe
+; placed next to the SmartTrack Setup exe (offline installs).
+Function sm.FindLocalXamppExe
+  StrCpy $SmartTrackXamppExePath ""
+  StrCpy $0 "$INSTDIR\resources\xampp\xampp-setup.exe"
+  IfFileExists $0 foundLocalExe
+  FindFirst $1 $2 "$EXEDIR\xampp-*-installer.exe"
+  StrCmp $2 "" closeFind
+  StrCpy $0 "$EXEDIR\$2"
+  StrCpy $SmartTrackXamppExePath $0
+closeFind:
+  FindClose $1
+  Return
+foundLocalExe:
+  StrCpy $SmartTrackXamppExePath $0
+FunctionEnd
+
+; Make sure XAMPP exists. Resolution order:
+;   1. an installed XAMPP (Apache + MySQL present) in the chosen folder
+;   2. a local XAMPP installer (bundled resource or sidecar next to Setup)
+;   3. downloading the official XAMPP installer from the internet
+; The chosen installer is always run unattended before SmartTrack continues.
 Function sm.EnsureXamppInstalled
   IfFileExists "$SmartTrackXamppDir\apache\bin\httpd.exe" 0 missingXampp
   IfFileExists "$SmartTrackXamppDir\mysql\bin\mysql.exe" 0 missingXampp
@@ -212,9 +240,45 @@ Function sm.EnsureXamppInstalled
 
 missingXampp:
   StrCpy $0 "$INSTDIR\resources\xampp\xampp-setup.exe"
-  IfFileExists $0 0 refuseXampp
+  StrCpy $2 0 ; 1 = the exe was downloaded during this run
+  Call sm.FindLocalXamppExe
+  StrCmp $SmartTrackXamppExePath "" askDownload haveLocalExe
 
-  MessageBox MB_YESNO|MB_ICONQUESTION "XAMPP is required by SmartTrack but was not found on this computer.$\r$\n$\r$\nInstall XAMPP now (unattended, into C:\xampp)? This can take several minutes." IDYES installXampp IDNO refuseXampp
+haveLocalExe:
+  StrCpy $0 $SmartTrackXamppExePath
+  Goto haveXampp
+
+askDownload:
+  MessageBox MB_YESNO|MB_ICONQUESTION "XAMPP is required by SmartTrack but is not installed on this computer, and no XAMPP installer is available locally.$\r$\n$\r$\nDownload the official XAMPP installer (about 190 MB) now and install it automatically before SmartTrack continues?" IDYES downloadXampp1 IDNO refuseXampp
+
+downloadXampp1:
+  CreateDirectory "$INSTDIR\resources\xampp"
+  DetailPrint "Downloading XAMPP installer (~190 MB). This depends on your connection; please wait..."
+  nsExec::ExecToLog "powershell -NoProfile -ExecutionPolicy Bypass -Command $\"[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri '${SMARTTRACK_XAMPP_URL1}' -OutFile '$0' -UserAgent 'Mozilla/5.0'$\""
+  Pop $1
+  IfFileExists $0 downloadOk
+  Goto tryXampp2
+
+tryXampp2:
+  DetailPrint "Primary download failed (exit code $1); trying mirror 2..."
+  nsExec::ExecToLog "powershell -NoProfile -ExecutionPolicy Bypass -Command $\"[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri '${SMARTTRACK_XAMPP_URL2}' -OutFile '$0' -UserAgent 'Mozilla/5.0'$\""
+  Pop $1
+  IfFileExists $0 downloadOk
+  Goto tryXampp3
+
+tryXampp3:
+  DetailPrint "Mirror 2 failed (exit code $1); trying mirror 3..."
+  nsExec::ExecToLog "powershell -NoProfile -ExecutionPolicy Bypass -Command $\"[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri '${SMARTTRACK_XAMPP_URL3}' -OutFile '$0' -UserAgent 'Mozilla/5.0'$\""
+  Pop $1
+  IfFileExists $0 downloadOk
+  MessageBox MB_ICONSTOP "The XAMPP download failed (last exit code $1).$\r$\n$\r$\nDownload XAMPP 8.3.37 (64-bit) manually from https://www.apachefriends.org, place the installer file (xampp-windows-x64-8.3.37-0-VC16-installer.exe) in the same folder as the SmartTrack Setup program, and run this setup again."
+  Abort
+
+downloadOk:
+  StrCpy $2 1
+
+haveXampp:
+  MessageBox MB_YESNO|MB_ICONQUESTION "XAMPP is ready to be installed.$\r$\n$\r$\nInstall XAMPP now (unattended, into C:\xampp)? This can take several minutes." IDYES installXampp IDNO refuseXampp
 
 installXampp:
   DetailPrint "Installing XAMPP (unattended mode)..."
@@ -225,6 +289,11 @@ installXampp:
 verifyXampp:
   IfFileExists "$SmartTrackXamppDir\apache\bin\httpd.exe" 0 refuseXamppPartial
   IfFileExists "$SmartTrackXamppDir\mysql\bin\mysql.exe" 0 refuseXamppPartial
+  ${If} $2 == 1
+    ; Free the disk space used by the downloaded installer.
+    Delete "$0"
+    RMDir "$INSTDIR\resources\xampp"
+  ${EndIf}
   Return
 
 refuseXamppPartial:

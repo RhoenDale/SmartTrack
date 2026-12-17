@@ -131,8 +131,9 @@ npm run dist
 # Output: C:\SmartTrack-release\SmartTrack-Setup-1.0.0-win-x64.exe
 ```
 
-Set `SMARTTRACK_BUNDLE_XAMPP=0` to build without the bundled XAMPP installer
-(the setup then requires XAMPP to already exist).
+Set `SMARTTRACK_BUNDLE_XAMPP=0` to always build without the bundled XAMPP
+installer; the wizard then downloads XAMPP on the target machine when it is
+missing.
 
 ### What the installer ships
 
@@ -144,16 +145,24 @@ as installer resources (`extraResources` in `electron-builder.config.cjs`):
 - `dist/` — built frontend, also served by Apache from htdocs
 - `.htaccess` and `smarttrack.sql`
 - the XAMPP installer (`xampp-windows-x64-8.3.37-0-VC16-installer.exe`,
-  ~190 MB) when bundling is enabled
+  ~190 MB) when bundling is enabled; otherwise the wizard downloads it
+  during installation
 
 ### Wizard flow (build/installer.nsh)
 
 1. **XAMPP location page** — detects an existing XAMPP folder (`C:\xampp`
    first, then `C:\xampp1`, then `D:\xampp`) and lets the user browse to
    another one.
-2. **XAMPP requirement** — if Apache/MySQL are missing in that folder, the
-   bundled XAMPP installer is offered and run unattended. Setup stops with a
-   clear message if XAMPP cannot be ensured.
+2. **XAMPP requirement** — if Apache/MySQL are missing in that folder, setup
+   obtains a XAMPP installer in this order: the bundled
+   `resources\xampp\xampp-setup.exe` when present; any
+   `xampp-*-installer.exe` placed next to the Setup exe (offline installs);
+   otherwise it downloads the official XAMPP installer (~190 MB), trying
+   three SourceForge URLs in turn. It then runs the installer unattended and
+   only continues with the SmartTrack installation after Apache and MySQL
+   are verified. Downloaded installers are deleted again after success;
+   sidecar/bundled copies are kept. If every route fails, setup stops with a
+   message naming the exact file to fetch manually.
 3. **Backend deployment** — `api/`, `backend/`, `dist/`, `.htaccess` and
    `smarttrack.sql` are copied into `<XAMPP>\htdocs\SmartTrack`. The backend is
    never installed into the UI folder or into `xampp1`.
