@@ -3,6 +3,7 @@ import React from "react";
 import { createPortal } from "react-dom";
 import { X, ArrowUpRight, ArrowDownRight, Package, Trash2, Eye, EyeOff, AlertTriangle, ShieldAlert, CircleCheck, Info, ChevronLeft, ChevronRight, Printer, FileDown } from "lucide-react";
 import { getReorderUnits, hasUserRole, type Product, type StockStatus, type Transaction, type TxStatus, type TxType } from "./data";
+import { tierFromAlertThresholds } from "./thresholds";
 import type { ReceiptSettings } from "./api";
 
 // ─── Currency helpers ─────────────────────────────────────────────────────────
@@ -336,12 +337,7 @@ export function PesoIcon({ size, style }: { size?: number; style?: React.CSSProp
 
 // ─── Logic helpers ────────────────────────────────────────────────────────────
 export function computeStatus(stock: number, reorderPacks: number, unitsPerPack = 1): StockStatus {
-  if (stock <= 0) return "out_of_stock";
-  const reorder = reorderPacks * Math.max(1, unitsPerPack);
-  if (stock < reorder * 0.4) return "critical";
-  if (stock < reorder) return "low";
-  if (stock < reorder * 1.5) return "moderate";
-  return "good";
+  return tierFromAlertThresholds(stock, reorderPacks * Math.max(1, unitsPerPack));
 }
 
 export function initials(name: string) {

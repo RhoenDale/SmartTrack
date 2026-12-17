@@ -1,3 +1,5 @@
+import { tierFromAlertThresholds } from "./thresholds";
+
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export type UserRole    = "admin/owner" | "admin" | "inventory_manager" | "cashier";
@@ -339,14 +341,9 @@ export function batchExpiryTime(batch: ProductBatch): number | null {
   return Number.isFinite(t) ? t : null;
 }
 
-/** Stock tier derived from sellable units — mirrors the backend rule. */
+/** Stock tier derived from sellable units — mirrors the database-backed backend rule. */
 export function computeStockTier(stock: number, reorderUnits: number): StockStatus {
-  if (stock <= 0) return "out_of_stock";
-  if (reorderUnits <= 0) return "good";
-  if (stock < reorderUnits * 0.4) return "critical";
-  if (stock < reorderUnits) return "low";
-  if (stock < reorderUnits * 1.5) return "moderate";
-  return "good";
+  return tierFromAlertThresholds(stock, reorderUnits);
 }
 
 

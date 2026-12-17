@@ -541,10 +541,13 @@ export const receiptSettingsApi = {
   getPublic: () => get<PublicBusinessSettings>('/settings/public'),
 };
 
-// ─── Expiry threshold settings ────────────────────────────────────────────────
+// ─── Alert threshold settings (stored in the database, shared by all users) ────
 export interface ExpirySettings {
-  expiryBlockDays: number;   // days before expiry when sale is blocked
-  nearlyExpiryDays: number;  // days before expiry when "nearly expired" alert fires
+  expiryBlockDays: number;    // days before expiry when sale is blocked
+  nearlyExpiryDays: number;   // days before expiry when "nearly expired" alert fires
+  newStockWindowDays: number; // days after receipt during which a batch counts as new
+  criticalPercent: number;    // % of reorder point below which stock is critical
+  moderatePercent: number;    // % of reorder point below which stock is moderate
 }
 
 export const expirySettingsApi = {

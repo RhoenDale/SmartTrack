@@ -2,6 +2,49 @@
 
 use Illuminate\Support\Str;
 
+/**
+ * SmartTrack — MySQL port resolver.
+ *
+ * The port follows the XAMPP installation hosting this backend
+ * (<xampp>/htdocs/SmartTrack/backend). Resolution order:
+ *   1. DB_PORT from .env (the setup wizard writes the port detected during
+ *      installation into backend/.env)
+ *   2. the port declared in the surrounding XAMPP's mysql/bin/my.ini
+ *      ([mysqld] first, then [client])
+ *   3. 3306 — the stock XAMPP default
+ */
+function smarttrack_xampp_mysql_port()
+{
+    $backendRoot = dirname(__DIR__); // config -> backend
+    $xamppRoot   = dirname(dirname(dirname($backendRoot))); // backend -> SmartTrack -> htdocs -> xampp
+    foreach (array('mysql/bin/my.ini', 'mysql/my.ini') as $rel) {
+        $file = $xamppRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel);
+        if (!is_file($file)) {
+            continue;
+        }
+        $lines = @file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        if (!is_array($lines)) {
+            continue;
+        }
+        $section = '';
+        foreach ($lines as $line) {
+            $line = trim($line);
+            if ($line === '' || $line[0] === ';' || $line[0] === '#') {
+                continue;
+            }
+            if ($line[0] === '[') {
+                $section = strtolower(trim($line, '[]'));
+                continue;
+            }
+            if (in_array($section, array('mysqld', 'server', 'client'), true)
+                && preg_match('/^port\s*=\s*(\d+)/i', $line, $m)) {
+                return $m[1];
+            }
+        }
+    }
+    return '3306';
+}
+
 return [
 
     /*
@@ -47,7 +90,7 @@ return [
             'driver' => 'mysql',
             'url' => env('DATABASE_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
-            'port' => env('DB_PORT', '3306'),
+            'port' => env('DB_PORT') ?: smarttrack_xampp_mysql_port(),
             'database' => env('DB_DATABASE', 'smarttrack'),
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),

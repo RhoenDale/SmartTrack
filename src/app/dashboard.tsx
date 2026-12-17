@@ -11,6 +11,7 @@ import {
   type Transaction,
 } from "./data";
 import type { CashierDashboardSummary } from "./api";
+import { getAlertThresholds } from "./thresholds";
 import { fmt, PESO, PesoIcon, SvgAreaChart, StatCard, StockBadge, TxTypeBadge, TxBadge, InfoTip } from "./shared";
 
 // ─── Shared helpers used across all role views ────────────────────────────────
@@ -120,6 +121,7 @@ function useComputedData(inventory: Product[], transactions: Transaction[]) {
     const expired: Product[] = [];
     const within30: Product[] = [];
     const within90: Product[] = [];
+    const alertThresholds = getAlertThresholds();
     operationalInventory.forEach(p => {
       const batches = sortBatchesByExpiry(p.batches);
       if (batches.length === 0 || !batches[0].expiryDate) return;
@@ -128,8 +130,8 @@ function useComputedData(inventory: Product[], transactions: Transaction[]) {
       if (Number.isNaN(msLeft)) return;
       const daysLeft = msLeft / (1000 * 60 * 60 * 24);
       if (daysLeft <= 0) expired.push(p);
-      else if (daysLeft <= 30) within30.push(p);
-      else if (daysLeft <= 90) within90.push(p);
+      else if (daysLeft <= alertThresholds.expiryBlockDays) within30.push(p);
+      else if (daysLeft <= alertThresholds.nearlyExpiryDays) within90.push(p);
     });
     const expiryAlerts = { expired, within30, within90 };
     const totalExpiryAlerts = expired.length + within30.length + within90.length;
@@ -238,7 +240,7 @@ const StockAlertsCard = memo(function StockAlertsCard({
               "Products needing restock or batch review.",
               { label: "Critical / Low", value: "Available stock is at or below reorder level" },
               { label: "Out of Stock", value: "Zero sellable units remaining" },
-              { label: "Expiring", value: "Earliest batch expires within 30 to 90 days" },
+              { label: "Expiring", value: `Earliest batch expires within ${getAlertThresholds().expiryBlockDays} to ${getAlertThresholds().nearlyExpiryDays} days` },
             ]}
           />
         </div>
@@ -600,7 +602,7 @@ function InventoryManagerDashboard({ computed }: {
         <StatCard
           label="Expiring Soon"
           value={String(totalExpiryAlerts)}
-          sub={`${expiryAlerts.expired.length} expired · ${expiryAlerts.within30.length} within 30 days`}
+          sub={`${expiryAlerts.expired.length} expired · ${expiryAlerts.within30.length} within ${getAlertThresholds().expiryBlockDays} days`}
           icon={Clock}
           trendUp={false}
           color="#ef4444"
@@ -645,8 +647,8 @@ function InventoryManagerDashboard({ computed }: {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {[
             { label: "Expired",        items: expiryAlerts.expired,  color: "bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800",    text: "text-red-700 dark:text-red-400" },
-            { label: "Expires ≤ 30 d", items: expiryAlerts.within30, color: "bg-orange-50 dark:bg-orange-900/20 border-orange-200 dark:border-orange-800", text: "text-orange-700 dark:text-orange-400" },
-            { label: "Expires ≤ 90 d", items: expiryAlerts.within90, color: "bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800",   text: "text-amber-700 dark:text-amber-400" },
+            { label: `Expires ≤ ${getAlertThresholds().expiryBlockDays} d`, items: expiryAlerts.within30, color: "bg-orange-50 dark:bg-orange-900/20 border-orange-200 dark:border-orange-800", text: "text-orange-700 dark:text-orange-400" },
+            { label: `Expires ≤ ${getAlertThresholds().nearlyExpiryDays} d`, items: expiryAlerts.within90, color: "bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800",   text: "text-amber-700 dark:text-amber-400" },
           ].map(({ label, items, color, text }) => (
             <div key={label} className={`rounded-xl border p-4 shadow-sm ${color}`}>
               <p className={`text-[11px] font-bold uppercase tracking-wide ${text}`}>{label}</p>

@@ -3,6 +3,7 @@ import { Search, Plus, Pencil, Trash2, Download, Upload } from "lucide-react";
 import { batchIsExpired, getReorderUnits, hasUserRole, sortBatchesByExpiry, startOfToday, type Product, type Transaction } from "./data";
 import { fmt, StockBadge, ConfirmDialog, SegmentedTabs, InfoTip } from "./shared";
 import { ProductImportModal } from "./product-import-modal";
+import { getAlertThresholds } from "./thresholds";
 
 interface InventoryRowMeta {
   unitsPerPack: number;
@@ -312,7 +313,7 @@ const InventoryPage = memo(function InventoryPage({
                   "Tracks medicine stock across supplier batches, pack sizes, and expiry dates.",
                   { label: "Batch Order", value: "POS deducts oldest received batches first (FIFO); table flags earliest expiry" },
                   { label: "Packs & Units", value: "Pack quantities automatically convert into sellable base units" },
-                  { label: "Alert Threshold", value: "Low below Reorder Point; Critical below 40% of Reorder Point" },
+                  { label: "Alert Threshold", value: `Low below Reorder Point; Critical below ${getAlertThresholds().criticalPercent}% of Reorder Point` },
                 ]}
               />
             </div>

@@ -17,5 +17,8 @@ credentials.md
 /api/test_tunnel.log
 /smarttrack.sql
 /api/backups/*.sql
+# Never commit bundled XAMPP installers (~190 MB binaries)
+xampp-*-installer.exe
+xampp-windows-*.exe
 /.liveui.json
 /.kiro/hooks/auto-approve-all.json

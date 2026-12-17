@@ -33,21 +33,27 @@ class DashboardController extends Controller
         );
 
         $stockRows = DB::select(
-            "SELECT p.id, p.status, MIN(b.expiry_date) AS earliest_expiry
+            "SELECT p.id, p.status, p.reorder, COALESCE(p.units_per_pack, 1) AS units_per_pack,
+                    COALESCE(SUM(b.qty), 0) AS stock, MIN(b.expiry_date) AS earliest_expiry
              FROM products p
              LEFT JOIN product_batches b ON b.product_id = p.id AND " . InventoryService::sellableBatchSql('b') . "
              WHERE " . InventoryService::productNotDeletedSql('p') . "
-             GROUP BY p.id, p.status"
+             GROUP BY p.id, p.status, p.reorder, p.units_per_pack"
         );
+        $thresholds = InventoryService::alertThresholds();
         $lowStockCount = 0;
         $expiryAlertCount = 0;
         $today = strtotime(date('Y-m-d'));
         foreach ($stockRows as $product) {
             $product = (array)$product;
-            if (in_array($product['status'], ['out_of_stock', 'critical', 'low'], true)) $lowStockCount++;
+            // Derive the tier live from sellable stock so the alert badge
+            // always matches the database-backed thresholds.
+            $reorderUnits = (int)$product['reorder'] * max(1, (int)$product['units_per_pack']);
+            $status = InventoryService::computeStatus((int)$product['stock'], $reorderUnits);
+            if (in_array($status, ['out_of_stock', 'critical', 'low'], true)) $lowStockCount++;
             if (!$product['earliest_expiry']) continue;
             $days = (strtotime($product['earliest_expiry']) - $today) / 86400;
-            if ($days <= 90) $expiryAlertCount++;
+            if ($days <= $thresholds['nearlyExpiryDays']) $expiryAlertCount++;
         }
 
         return $this->json([
@@ -122,13 +128,13 @@ class DashboardController extends Controller
 
         // Stock KPIs — sellable stock only; expired batches are counted separately.
         $allRows = DB::select(
-            "SELECT p.id, p.name, p.status, p.reorder,
+            "SELECT p.id, p.name, p.status, p.reorder, COALESCE(p.units_per_pack, 1) AS units_per_pack,
                     COALESCE(SUM(b.qty),0) AS stock,
                     MIN(b.expiry_date)     AS earliest_expiry
              FROM products p
              LEFT JOIN product_batches b ON b.product_id = p.id AND " . InventoryService::sellableBatchSql('b') . "
              WHERE " . InventoryService::productNotDeletedSql('p') . "
-             GROUP BY p.id, p.name, p.status, p.reorder"
+             GROUP BY p.id, p.name, p.status, p.reorder, p.units_per_pack"
         );
         $expired = (int)(DB::selectOne(
             "SELECT COUNT(DISTINCT b.product_id) AS c
@@ -138,16 +144,26 @@ class DashboardController extends Controller
                AND " . InventoryService::productNotDeletedSql('p')
         )->c ?? 0);
         $allProducts = array_map(fn($r) => (array)$r, $allRows);
+        // Tiers are recomputed from sellable stock and the shared database
+        // thresholds so the dashboard counts match the stock-alerts page.
+        foreach ($allProducts as &$p) {
+            $p['status'] = InventoryService::computeStatus(
+                (int)$p['stock'],
+                (int)$p['reorder'] * max(1, (int)$p['units_per_pack'])
+            );
+        }
+        unset($p);
         $totalUnits = array_sum(array_column($allProducts, 'stock'));
         $lowStockCount = count(array_filter($allProducts, fn($p) => in_array($p['status'], ['out_of_stock', 'critical', 'low'])));
         $criticalCount = count(array_filter($allProducts, fn($p) => $p['status'] === 'critical'));
 
+        $thresholds = InventoryService::alertThresholds();
         $within30 = $within90 = 0;
         foreach ($allProducts as $p) {
             if (!$p['earliest_expiry']) continue;
             $days = (strtotime($p['earliest_expiry']) - strtotime(date('Y-m-d'))) / 86400;
-            if ($days <= 30) $within30++;
-            elseif ($days <= 90) $within90++;
+            if ($days <= $thresholds['expiryBlockDays']) $within30++;
+            elseif ($days <= $thresholds['nearlyExpiryDays']) $within90++;
         }
 
         $alertList = array_values(array_filter($allProducts, fn($p) => $p['status'] !== 'good'));

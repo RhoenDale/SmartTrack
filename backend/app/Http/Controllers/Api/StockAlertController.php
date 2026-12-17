@@ -11,8 +11,6 @@ class StockAlertController extends Controller
 {
     use ApiHelpers;
 
-    private const NEW_STOCK_WINDOW_DAYS = 30;
-
     /* ── GET /stock-alerts/{tab?} ────────────────────────────────────────── */
     public function show(Request $request, string $tab = 'all')
     {
@@ -50,7 +48,11 @@ class StockAlertController extends Controller
              ORDER BY b.received_date ASC, b.batch_id ASC"
         );
 
-        $today = strtotime(date('Y-m-d'));        $productMeta = [];
+        $today = strtotime(date('Y-m-d'));
+        // Database-backed thresholds keep alert tiers identical for every user.
+        $thresholds = InventoryService::alertThresholds();
+        $newStockWindowDays = $thresholds['newStockWindowDays'];
+        $productMeta = [];
         foreach ($rows as $r) {
             $productMeta[$r->id] = $r;
         }
@@ -85,7 +87,7 @@ class StockAlertController extends Controller
 
             if ($expiryTs !== false) {
                 $entry['daysLeft'] = (int)floor(($expiryTs - $today) / 86400);
-                if ($entry['daysLeft'] <= 90) {
+                if ($entry['daysLeft'] <= $thresholds['nearlyExpiryDays']) {
                     $prev = $expiryByProduct[$b->id] ?? null;
                     if ($prev === null || $expiryTs < $prev['expiryTs']) {
                         $expiryByProduct[$b->id] = [
@@ -98,7 +100,7 @@ class StockAlertController extends Controller
                 }
             }
 
-            if ($entry['daysOnShelf'] <= self::NEW_STOCK_WINDOW_DAYS) {
+            if ($entry['daysOnShelf'] <= $newStockWindowDays) {
                 $newlyStocked[] = $entry;
             } else {
                 $oldStock[] = $entry;
@@ -127,7 +129,7 @@ class StockAlertController extends Controller
             $status = InventoryService::computeStatus($stock, $reorderUnits);
             if ($status === 'good') continue;
 
-            $pct = $reorderUnits > 0 ? min(100, round(($stock / ($reorderUnits * 1.5)) * 100)) : 100;
+            $pct = $reorderUnits > 0 ? min(100, round(($stock / ($reorderUnits * ($thresholds['moderatePercent'] / 100))) * 100)) : 100;
             $stockAlerts[] = [
                 'id' => $r['id'],
                 'name' => $r['name'],
@@ -143,8 +145,9 @@ class StockAlertController extends Controller
             ];
         }
 
-        // Expiry alerts cover batches that are still sellable (within 30/90
-        // days of expiring). Already-expired batches live in expiredBatches.
+        // Expiry alerts cover batches that are still sellable (within the
+        // configured block/nearly thresholds of expiring). Already-expired
+        // batches live in expiredBatches.
         $expiryAlerts = [];
         foreach ($expiryByProduct as $productId => $e) {
             $meta = $productMeta[$productId] ?? null;
@@ -156,7 +159,7 @@ class StockAlertController extends Controller
                 'stock' => (int)$meta->stock,
                 'expiry' => $e['expiry'],
                 'daysLeft' => max(1, $e['daysLeft']),
-                'level' => $e['daysLeft'] <= 30 ? 'within30' : 'within90',
+                'level' => $e['daysLeft'] <= $thresholds['expiryBlockDays'] ? 'within30' : 'within90',
             ];
         }
         usort($expiryAlerts, fn($a, $b) => $a['daysLeft'] <=> $b['daysLeft']);

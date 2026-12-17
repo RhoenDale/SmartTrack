@@ -80,13 +80,48 @@ class InventoryService
 
     /* ── Naming helpers (mirror shared.tsx) ──────────────────────────────── */
 
+    /**
+     * Database-backed alert thresholds (tax_settings). Every consumer — POS
+     * sale gate, stock alerts, dashboards, notifications, status sync — reads
+     * these values so all users see the same alerts. Percent settings are
+     * stored as whole numbers (40 => 40% of the reorder point).
+     */
+    public static function alertThresholds(): array
+    {
+        static $cached = null;
+        if ($cached !== null) return $cached;
+
+        $rows = DB::select(
+            "SELECT setting_key, value FROM tax_settings
+             WHERE setting_key IN ('expiry_block_days','nearly_expiry_days','new_stock_window_days','critical_stock_ratio','moderate_stock_ratio')"
+        );
+        $map = [];
+        foreach ($rows as $r) { $map[$r->setting_key] = $r->value; }
+
+        $days = fn(string $key, int $min, int $fallback): int =>
+            isset($map[$key]) && (int)$map[$key] >= $min ? (int)$map[$key] : $fallback;
+        $percent = fn(string $key, int $min, int $max, int $fallback): int => isset($map[$key])
+            ? max($min, min($max, (int)$map[$key]))
+            : $fallback;
+
+        $cached = [
+            'expiryBlockDays'    => $days('expiry_block_days', 0, 30),
+            'nearlyExpiryDays'   => $days('nearly_expiry_days', 1, 90),
+            'newStockWindowDays' => $days('new_stock_window_days', 1, 30),
+            'criticalPercent'    => $percent('critical_stock_ratio', 1, 99, 40),
+            'moderatePercent'    => $percent('moderate_stock_ratio', 101, 400, 150),
+        ];
+        return $cached;
+    }
+
     public static function computeStatus(int $stock, int $reorder): string
     {
         if ($stock <= 0) return 'out_of_stock';
         if ($reorder <= 0) return 'good';
-        if ($stock < $reorder * 0.4) return 'critical';
+        $t = self::alertThresholds();
+        if ($stock < $reorder * ($t['criticalPercent'] / 100)) return 'critical';
         if ($stock < $reorder) return 'low';
-        if ($stock < $reorder * 1.5) return 'moderate';
+        if ($stock < $reorder * ($t['moderatePercent'] / 100)) return 'moderate';
         return 'good';
     }
 
@@ -575,11 +610,7 @@ class InventoryService
     /** Reads the configurable sale-block threshold (default 30 days). */
     public static function expiryBlockDays(): int
     {
-        static $cached = null;
-        if ($cached !== null) return $cached;
-        $row = DB::selectOne("SELECT value FROM tax_settings WHERE setting_key = 'expiry_block_days' LIMIT 1");
-        $cached = $row ? max(0, (int)$row->value) : 30;
-        return $cached;
+        return self::alertThresholds()['expiryBlockDays'];
     }
 
     public static function assertSaleBatchesSafe(string $productName, array $consumed): void

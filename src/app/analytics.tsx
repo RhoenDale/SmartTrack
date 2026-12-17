@@ -42,6 +42,7 @@ import {
 } from "./data";
 import { fmt, StockBadge, InfoTip, ConfirmDialog, SegmentedTabs, useGlobalRefresh } from "./shared";
 import { analyticsApi, purchaseOrdersApi, type PurchaseOrder, type SupplierPerformance } from "./api";
+import { getAlertThresholds } from "./thresholds";
 
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 const DAYS_PER_MONTH = 30.4;
@@ -3854,7 +3855,7 @@ const AnalyticsPage = memo(function AnalyticsPage({
                   {urgentRestocks.map(rec => {
                     const isOutOfStock = rec.product.stock === 0;
                     const stockRatio = rec.product.stock / Math.max(1, rec.suggestedRop);
-                    const isCritical = stockRatio <= 0.4;
+                    const isCritical = stockRatio <= getAlertThresholds().criticalPercent / 100;
                     return (
                       <tr key={rec.product.id} className="hover:bg-muted/20 transition-colors">
                         <td className="px-5 py-3">

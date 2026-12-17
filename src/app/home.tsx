@@ -32,6 +32,7 @@ import {
   type AuthUser, type Notification, type Page,
   type Product, type StaffMember, type Transaction, type CustomRole,
 } from "./data";
+import { setAlertThresholds, getAlertThresholds } from "./thresholds";
 import {
   Modal, DeleteConfirmModal, ConfirmDialog, useIslandConfirm,
   NotificationPanel, ProductFormModal, NewSaleModal, ReturnModal,
@@ -42,6 +43,7 @@ import {
 import {
   productsApi, categoriesApi, transactionsApi, returnRequestsApi, dashboardApi,
   usersApi, notificationsApi, receiptSettingsApi, rolesApi, activeRoleStore, clearApiCache,
+  expirySettingsApi,
   type CashierDashboardSummary,
   type ReceiptSettings,
 } from "./api";
@@ -1053,7 +1055,7 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
     if (showLoading) setLoading(true);
     else setRefreshing(true);
     try {
-      const [prods, txns, staffList, rolesList, notifList, cats, cashierSummary, settings, returnQueue] = await Promise.all([
+      const [prods, txns, staffList, rolesList, notifList, cats, cashierSummary, settings, alertThresholdSettings, returnQueue] = await Promise.all([
         productsApi.list(),
         transactionsApi.list(),
         isAdmin ? usersApi.list() : Promise.resolve([]),
@@ -1068,8 +1070,15 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
           console.error("Receipt settings load failed:", error);
           return null;
         }),
+        expirySettingsApi.get().catch(error => {
+          console.error("Alert threshold settings load failed:", error);
+          return null;
+        }),
         isAdmin || isInventoryManager ? returnRequestsApi.list() : Promise.resolve([]),
       ]);
+      // Hydrate the shared thresholds before mapping products so every tier /
+      // expiry computation in the app uses the same database-backed values.
+      setAlertThresholds(alertThresholdSettings);
       setInventory(prods.map(normalizeProduct));
       setTransactions(txns);
       setStaff(staffList);
@@ -1241,14 +1250,15 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
   }, [inventory]);
   const expiryAlerts  = useMemo(() => {
     const now = Date.now();
+    const t = getAlertThresholds();
     const expired: Product[] = [], within30: Product[] = [], within90: Product[] = [];
     inventory.forEach(p => {
       const batches = sortBatchesByExpiry(p.batches);
       if (!batches.length || !batches[0].expiryDate) return;
       const days = (new Date(batches[0].expiryDate).getTime() - now) / 86400000;
       if (days <= 0)   expired.push(p);
-      else if (days <= 30)  within30.push(p);
-      else if (days <= 90)  within90.push(p);
+      else if (days <= t.expiryBlockDays)  within30.push(p);
+      else if (days <= t.nearlyExpiryDays) within90.push(p);
     });
     return { expired, within30, within90 };
   }, [inventory]);
@@ -1285,8 +1295,8 @@ export default function Home({ user, onLogout, onUserUpdated, onReady, hideTrack
     criticalStockCount > 0 ? `${criticalStockCount} Critical` : null,
     expiryAlerts.expired.length > 0 ? `${expiryAlerts.expired.length} Expired` : null,
     lowStockOnlyCount > 0 ? `${lowStockOnlyCount} Low` : null,
-    expiryAlerts.within30.length > 0 ? `${expiryAlerts.within30.length} Expiring ≤30d` : null,
-    expiryAlerts.within90.length > 0 ? `${expiryAlerts.within90.length} Expiring ≤90d` : null,
+    expiryAlerts.within30.length > 0 ? `${expiryAlerts.within30.length} Expiring ≤${getAlertThresholds().expiryBlockDays}d` : null,
+    expiryAlerts.within90.length > 0 ? `${expiryAlerts.within90.length} Expiring ≤${getAlertThresholds().nearlyExpiryDays}d` : null,
   ].filter((item): item is string => item !== null).join(" · ") || "All stock and expiry dates are healthy";
   const totalAlertBadge   = lowStockCount + totalExpiryAlerts;
   const unreadCount = useMemo(() => notifs.filter(n => !n.read).length, [notifs]);

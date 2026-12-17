@@ -167,13 +167,14 @@ class NotificationController extends Controller
             } elseif ($p['earliest_expiry']) {
                 $expTs = strtotime($p['earliest_expiry']);
                 $daysLeft = ($expTs - $today) / 86400;
-                if ($daysLeft <= 30) {
+                $thresholds = InventoryService::alertThresholds();
+                if ($daysLeft <= $thresholds['expiryBlockDays']) {
                     $title = $currentExpiryTitle = $expiryTitles[1];
-                    $body = "Expires " . date('m/d/Y', $expTs) . " — within 30 days. Prioritize sales.";
+                    $body = "Expires " . date('m/d/Y', $expTs) . " — within {$thresholds['expiryBlockDays']} days. Prioritize sales.";
                     $this->upsertNotification('alert', $title, $body, $p['id']);
-                } elseif ($daysLeft <= 90) {
+                } elseif ($daysLeft <= $thresholds['nearlyExpiryDays']) {
                     $title = $currentExpiryTitle = $expiryTitles[2];
-                    $body = "Expires " . date('m/d/Y', $expTs) . " — within 90 days.";
+                    $body = "Expires " . date('m/d/Y', $expTs) . " — within {$thresholds['nearlyExpiryDays']} days.";
                     $this->upsertNotification('alert', $title, $body, $p['id']);
                 }
             }

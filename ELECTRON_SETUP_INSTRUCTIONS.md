@@ -11,8 +11,8 @@
 
 ### 2. Verify Database
 ```powershell
-# In PowerShell, run:
-C:\xampp\mysql\bin\mysql.exe --port=3307 -u root smarttrack -e "SELECT COUNT(*) as products FROM products;"
+# In PowerShell, run (use the port from <XAMPP>\mysql\bin\my.ini):
+C:\xampp\mysql\bin\mysql.exe -u root -P 3306 smarttrack -e "SELECT COUNT(*) as products FROM products;"
 ```
 Should show: `10` (or your number of products)
 
@@ -119,7 +119,72 @@ C:\xampp\mysql\bin\mysql.exe --port=3307 -u root smarttrack -e "UPDATE users SET
 
 ---
 
-## API Testing Endpoints
+## Windows Setup Wizard (NSIS Installer)
+
+`npm run dist` builds a full NSIS installer that deploys all three parts of
+SmartTrack on a clean Windows machine.
+
+### Build
+
+```powershell
+npm run dist
+# Output: C:\SmartTrack-release\SmartTrack-Setup-1.0.0-win-x64.exe
+```
+
+Set `SMARTTRACK_BUNDLE_XAMPP=0` to build without the bundled XAMPP installer
+(the setup then requires XAMPP to already exist).
+
+### What the installer ships
+
+The Electron UI installs into its own program folder. Everything else is packed
+as installer resources (`extraResources` in `electron-builder.config.cjs`):
+
+- `api/` — Laravel bridge used at `http://127.0.0.1/SmartTrack/api`
+- `backend/` — Laravel application including `vendor/`
+- `dist/` — built frontend, also served by Apache from htdocs
+- `.htaccess` and `smarttrack.sql`
+- the XAMPP installer (`xampp-windows-x64-8.3.37-0-VC16-installer.exe`,
+  ~190 MB) when bundling is enabled
+
+### Wizard flow (build/installer.nsh)
+
+1. **XAMPP location page** — detects an existing XAMPP folder (`C:\xampp`
+   first, then `C:\xampp1`, then `D:\xampp`) and lets the user browse to
+   another one.
+2. **XAMPP requirement** — if Apache/MySQL are missing in that folder, the
+   bundled XAMPP installer is offered and run unattended. Setup stops with a
+   clear message if XAMPP cannot be ensured.
+3. **Backend deployment** — `api/`, `backend/`, `dist/`, `.htaccess` and
+   `smarttrack.sql` are copied into `<XAMPP>\htdocs\SmartTrack`. The backend is
+   never installed into the UI folder or into `xampp1`.
+4. **Configuration** — the MySQL port is read from
+   `<XAMPP>\mysql\bin\my.ini` and written into `backend\.env` and
+   `api\config.local.php` (which `api/config.php` picks up automatically).
+   `backend/config/database.php` also auto-detects the XAMPP port when
+   `DB_PORT` is empty or absent, so the Laravel connection follows the
+   installed XAMPP even without `.env`. `php artisan key:generate` runs when
+   `php.exe` is available.
+5. **Database** — MySQL is started (Windows service, then direct
+   `mysqld.exe`), then `smarttrack.sql` is imported; the dump itself creates
+   and selects the `smarttrack` database.
+6. **Apache** — started the same way (service, then `httpd.exe`).
+7. **Settings** — `%APPDATA%\SmartTrack\settings.json` plus a copy at
+   `<install>\resources\smarttrack.settings.json` are written with the chosen
+   XAMPP path, MySQL port and database name.
+
+The Electron app (`electron/main.cjs`) reads those settings instead of using
+a hardcoded XAMPP path, so it follows whatever folder the user picked.
+
+### Uninstall
+
+The uninstaller asks whether to remove the htdocs backend copy (the Laravel
+`storage` folder is preserved as
+`<XAMPP\htdocs\smarttrack-storage-backup`) and whether to delete the settings
+file. The MySQL database is never dropped.
+
+---
+
+
 
 #### 1. Database Health
 ```
@@ -154,10 +219,17 @@ Invoke-WebRequest -Uri "http://localhost/SmartTrack/api/products" `
 
 ## Port & Connection Info
 
+The MySQL port always follows the installed XAMPP — it is read from
+`<XAMPP>\mysql\bin\my.ini` (`[mysqld]`, then `[client]`) by every layer:
+the setup wizard writes it into `backend\.env`, `api\config.local.php` and
+`SmartTrack\settings.json`, and both `api/config.php` and
+`electron/main.cjs` re-read it when no explicit value exists. So a XAMPP
+using 3306 works exactly like one using 3307; nothing is hardcoded.
+
 | Service | Host | Port | Status |
 |---------|------|------|--------|
 | XAMPP Apache | localhost | 80 | Must be running |
-| XAMPP MySQL | 127.0.0.1 | 3307 | Must be running |
+| XAMPP MySQL | 127.0.0.1 | from `mysql\bin\my.ini` (3306 default, 3307 on modified installs) | Must be running |
 | Vite Dev Server | localhost | 5173 | Optional (for dev) |
 | Electron App | file:// | N/A | Loads local HTML |
 | API Base URL | http://localhost/SmartTrack/api | 80 | Used by Electron |
@@ -166,14 +238,23 @@ Invoke-WebRequest -Uri "http://localhost/SmartTrack/api/products" `
 
 ## Database Credentials
 
-**File:** `api/config.php`
+**Files:** `api/config.php` (with optional `api/config.local.php`) and
+`backend/.env`
+
+Resolution order for the port and credentials:
+
+1. `api/config.local.php` / `backend/.env` — written by the setup wizard from
+   the MySQL port detected in XAMPP's `my.ini`
+2. `api/config.php` auto-detects the port from the surrounding XAMPP
+   installation (`mysql/bin/my.ini`, `[mysqld]` then `[client]`)
+3. `3306` — the stock XAMPP default
 
 ```php
-define('DB_HOST', '127.0.0.1');  // XAMPP default
-define('DB_PORT', '3307');        // Local XAMPP MySQL port
-define('DB_NAME', 'smarttrack');  // Database name
-define('DB_USER', 'root');        // MySQL root
-define('DB_PASS', '');            // No password (XAMPP default)
+DB_HOST  127.0.0.1
+DB_PORT  auto-detected from XAMPP's my.ini (3306 stock, 3307 on modified installs)
+DB_NAME  smarttrack
+DB_USER  root
+DB_PASS  '' // no password (XAMPP default)
 ```
 
 **For Production:**
@@ -248,10 +329,10 @@ localStorage.getItem('st_token')
 # 1. Restart XAMPP
 # (Stop both Apache and MySQL, then start again)
 
-# 2. Reset database
+# 2. Reset database (use the port from <XAMPP>\mysql\bin\my.ini)
 $xamppPath = "C:\xampp\mysql\bin\mysql.exe"
-& $xamppPath --port=3307 -u root smarttrack -e "DROP DATABASE smarttrack;"
-& $xamppPath --port=3307 -u root < smarttrack.sql
+& $xamppPath -u root -P 3306 smarttrack -e "DROP DATABASE smarttrack;"
+& $xamppPath -u root -P 3306 smarttrack < smarttrack.sql
 
 # 3. Setup users again
 # Visit: http://localhost/SmartTrack/api/setup-test-users

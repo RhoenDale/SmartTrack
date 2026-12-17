@@ -15,8 +15,7 @@ import {
 } from "./data";
 import { StockBadge, SegmentedTabs, InfoTip } from "./shared";
 import { expirySettingsApi, type ExpirySettings } from "./api";
-
-const NEW_STOCK_WINDOW_DAYS = 30;
+import { DEFAULT_ALERT_THRESHOLDS, setAlertThresholds } from "./thresholds";
 
 type StockRow = {
   product: Product;
@@ -57,21 +56,20 @@ const StockAlertsPage = memo(function StockAlertsPage({
                           hasUserRole({ roles: userRoles }, "admin") ||
                           hasUserRole({ roles: userRoles }, "inventory_manager");
 
-  // ── Configurable expiry thresholds ────────────────────────────────────────
-  const [expirySettings, setExpirySettings] = useState<ExpirySettings>({ expiryBlockDays: 30, nearlyExpiryDays: 90 });
+  // ── Configurable alert thresholds (database-backed, shared by all users) ────
+  const [expirySettings, setExpirySettings] = useState<ExpirySettings>({ ...DEFAULT_ALERT_THRESHOLDS });
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [showSettingsPanel, setShowSettingsPanel] = useState(false);
-  const [settingsDraft, setSettingsDraft] = useState<ExpirySettings>({ expiryBlockDays: 30, nearlyExpiryDays: 90 });
+  const [settingsDraft, setSettingsDraft] = useState<ExpirySettings>({ ...DEFAULT_ALERT_THRESHOLDS });
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [settingsSaved, setSettingsSaved] = useState(false);
 
   useEffect(() => {
-    if (!canEditSettings) return;
     expirySettingsApi.get()
-      .then(s => { setExpirySettings(s); setSettingsDraft(s); setSettingsLoaded(true); })
+      .then(s => { setAlertThresholds(s); setExpirySettings({ ...DEFAULT_ALERT_THRESHOLDS, ...s }); setSettingsDraft({ ...DEFAULT_ALERT_THRESHOLDS, ...s }); setSettingsLoaded(true); })
       .catch(() => setSettingsLoaded(true));
-  }, [canEditSettings]);
+  }, []);
 
   const handleSaveSettings = useCallback(async () => {
     setSettingsBusy(true);
@@ -79,8 +77,10 @@ const StockAlertsPage = memo(function StockAlertsPage({
     setSettingsSaved(false);
     try {
       const saved = await expirySettingsApi.update(settingsDraft);
-      setExpirySettings({ expiryBlockDays: saved.expiryBlockDays, nearlyExpiryDays: saved.nearlyExpiryDays });
-      setSettingsDraft({ expiryBlockDays: saved.expiryBlockDays, nearlyExpiryDays: saved.nearlyExpiryDays });
+      const merged = { ...DEFAULT_ALERT_THRESHOLDS, ...saved };
+      setAlertThresholds(merged);
+      setExpirySettings(merged);
+      setSettingsDraft(merged);
       setSettingsSaved(true);
       setTimeout(() => setSettingsSaved(false), 3000);
       setShowSettingsPanel(false);
@@ -95,6 +95,7 @@ const StockAlertsPage = memo(function StockAlertsPage({
     const today = startOfToday();
     const dayMs = 86_400_000;
     const nearlyThreshold = expirySettings.nearlyExpiryDays;
+    const newStockWindowDays = expirySettings.newStockWindowDays;
 
     const tiers: Record<Exclude<StockStatus, "good">, StockRow[]> = {
       out_of_stock: [],
@@ -148,11 +149,11 @@ const StockAlertsPage = memo(function StockAlertsPage({
       alertItems: alerts,
       // Fresh receipts — newest first so the latest delivery is on top.
       newlyStocked: batchRows
-        .filter(r => !r.expired && r.daysOnShelf <= NEW_STOCK_WINDOW_DAYS)
+        .filter(r => !r.expired && r.daysOnShelf <= newStockWindowDays)
         .sort((a, b) => b.receivedMs - a.receivedMs),
       // Older receipts that are still sellable — closest expiry first.
       oldStock: batchRows
-        .filter(r => !r.expired && r.daysOnShelf > NEW_STOCK_WINDOW_DAYS)
+        .filter(r => !r.expired && r.daysOnShelf > newStockWindowDays)
         .sort((a, b) => (a.expiryMs ?? Number.POSITIVE_INFINITY) - (b.expiryMs ?? Number.POSITIVE_INFINITY)),
       // Batches past expiry — the longest-expired first.
       expiredBatches: batchRows
@@ -270,7 +271,7 @@ const StockAlertsPage = memo(function StockAlertsPage({
 
 
 
-  const oldStockNearExpiry = oldStock.filter(r => r.daysToExpiry !== null && r.daysToExpiry <= 90);
+  const oldStockNearExpiry = oldStock.filter(r => r.daysToExpiry !== null && r.daysToExpiry <= expirySettings.nearlyExpiryDays);
 
   const searchBox = (label: string, placeholder: string) => (
     <label className="relative block w-full sm:max-w-sm">
@@ -339,9 +340,9 @@ const StockAlertsPage = memo(function StockAlertsPage({
                 lines={[
                   "Flags restock needs and groups on-hand batches by freshness.",
                   { label: "Sellable Stock", value: "Stock levels count only batches that have not expired" },
-                  { label: "Stock Tiers", value: "Moderate (<150% ROP), Low (<100% ROP), Critical (<40% ROP), Out (0)" },
-                  { label: "Nearly Expired", value: "Sellable batches within 30 / 60 / 90 days of expiry — prioritise sales" },
-                  { label: "Batch Groups", value: "Newly stocked = received within 30 days · Old stock = older receipts still sellable · Expired = past expiry" },
+                  { label: "Stock Tiers", value: `Moderate (<${expirySettings.moderatePercent}% ROP), Low (<100% ROP), Critical (<${expirySettings.criticalPercent}% ROP), Out (0)` },
+                  { label: "Nearly Expired", value: `Sellable batches within ${expirySettings.expiryBlockDays} / ${midThreshold} / ${expirySettings.nearlyExpiryDays} days of expiry — prioritise sales` },
+                  { label: "Batch Groups", value: `Newly stocked = received within ${expirySettings.newStockWindowDays} days · Old stock = older receipts still sellable · Expired = past expiry` },
                   { label: "POS Safeguard", value: "Expired batches are automatically blocked from checkout at POS" },
                 ]}
               />
@@ -435,8 +436,8 @@ const StockAlertsPage = memo(function StockAlertsPage({
         <div className="flex-shrink-0 rounded-xl border border-border bg-card p-4 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-semibold text-foreground">Expiry threshold settings</p>
-              <p className="text-xs text-muted-foreground mt-0.5">Controls when batches are flagged or blocked from sale across the whole system.</p>
+              <p className="text-sm font-semibold text-foreground">Alert &amp; expiry threshold settings</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Database-backed thresholds shared by every user — stock tiers, new-stock grouping, and expiry alerts.</p>
             </div>
             {settingsSaved && (
               <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">✓ Saved</span>
@@ -491,6 +492,78 @@ const StockAlertsPage = memo(function StockAlertsPage({
                 )}
               </p>
             </div>
+
+            {/* New-stock window */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-foreground">
+                New-stock window <span className="text-muted-foreground font-normal">(days after receipt)</span>
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={settingsDraft.newStockWindowDays}
+                  onChange={e => setSettingsDraft(d => ({ ...d, newStockWindowDays: Math.max(1, Math.min(365, Number(e.target.value) || 1)) }))}
+                  className="w-24 rounded-lg border border-border bg-background px-3 py-2 text-sm tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-primary/25"
+                />
+                <span className="text-xs text-muted-foreground">days — batches received within this window count as newly stocked</span>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Currently <span className="font-medium text-foreground">{expirySettings.newStockWindowDays} days</span>
+                {settingsDraft.newStockWindowDays !== expirySettings.newStockWindowDays && (
+                  <span className="text-primary ml-1">→ {settingsDraft.newStockWindowDays} days (unsaved)</span>
+                )}
+              </p>
+            </div>
+
+            {/* Critical stock threshold */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-foreground">
+                Critical stock threshold <span className="text-muted-foreground font-normal">(% of reorder point)</span>
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={99}
+                  value={settingsDraft.criticalPercent}
+                  onChange={e => setSettingsDraft(d => ({ ...d, criticalPercent: Math.max(1, Math.min(99, Number(e.target.value) || 1)) }))}
+                  className="w-24 rounded-lg border border-border bg-background px-3 py-2 text-sm tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-primary/25"
+                />
+                <span className="text-xs text-muted-foreground">% — sellable stock below this share of the reorder point is critical</span>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Currently <span className="font-medium text-foreground">{expirySettings.criticalPercent}%</span>
+                {settingsDraft.criticalPercent !== expirySettings.criticalPercent && (
+                  <span className="text-primary ml-1">→ {settingsDraft.criticalPercent}% (unsaved)</span>
+                )}
+              </p>
+            </div>
+
+            {/* Moderate stock threshold */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-foreground">
+                Moderate stock threshold <span className="text-muted-foreground font-normal">(% of reorder point)</span>
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={101}
+                  max={400}
+                  value={settingsDraft.moderatePercent}
+                  onChange={e => setSettingsDraft(d => ({ ...d, moderatePercent: Math.max(101, Math.min(400, Number(e.target.value) || 101)) }))}
+                  className="w-24 rounded-lg border border-border bg-background px-3 py-2 text-sm tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-primary/25"
+                />
+                <span className="text-xs text-muted-foreground">% — stock between the reorder point and this share is moderate</span>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Currently <span className="font-medium text-foreground">{expirySettings.moderatePercent}%</span>
+                {settingsDraft.moderatePercent !== expirySettings.moderatePercent && (
+                  <span className="text-primary ml-1">→ {settingsDraft.moderatePercent}% (unsaved)</span>
+                )}
+              </p>
+            </div>
           </div>
 
           {settingsError && (
@@ -509,7 +582,13 @@ const StockAlertsPage = memo(function StockAlertsPage({
             </button>
             <button
               type="button"
-              disabled={settingsBusy || (settingsDraft.expiryBlockDays === expirySettings.expiryBlockDays && settingsDraft.nearlyExpiryDays === expirySettings.nearlyExpiryDays)}
+              disabled={settingsBusy || (
+                settingsDraft.expiryBlockDays === expirySettings.expiryBlockDays &&
+                settingsDraft.nearlyExpiryDays === expirySettings.nearlyExpiryDays &&
+                settingsDraft.newStockWindowDays === expirySettings.newStockWindowDays &&
+                settingsDraft.criticalPercent === expirySettings.criticalPercent &&
+                settingsDraft.moderatePercent === expirySettings.moderatePercent
+              )}
               onClick={handleSaveSettings}
               className="px-4 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
             >
@@ -597,7 +676,7 @@ const StockAlertsPage = memo(function StockAlertsPage({
                   <tbody>
                     {filteredAlertItems.map((row, idx) => {
                       const { product: item, sellable, reorderUnits, tier } = row;
-                      const pct      = reorderUnits > 0 ? Math.min(100, Math.round((sellable / (reorderUnits * 1.5)) * 100)) : 100;
+                      const pct      = reorderUnits > 0 ? Math.min(100, Math.round((sellable / (reorderUnits * (expirySettings.moderatePercent / 100))) * 100)) : 100;
                       const shortage = Math.max(0, reorderUnits - sellable);
                       const cfg      = severityConfig[tier];
                       const batchId  = earliestBatchIdById.get(item.id);
@@ -669,7 +748,7 @@ const StockAlertsPage = memo(function StockAlertsPage({
         <>
           <div className="flex-shrink-0 grid grid-cols-1 sm:grid-cols-3 gap-4">
             {[
-              { label: "New batches", value: newlyStocked.length.toLocaleString(), hint: `received in the last ${NEW_STOCK_WINDOW_DAYS} days`, color: "text-emerald-600 dark:text-emerald-400", icon: <PackagePlus size={15} /> },
+              { label: "New batches", value: newlyStocked.length.toLocaleString(), hint: `received in the last ${expirySettings.newStockWindowDays} days`, color: "text-emerald-600 dark:text-emerald-400", icon: <PackagePlus size={15} /> },
               { label: "Units received", value: newlyStocked.reduce((s, r) => s + r.qty, 0).toLocaleString(), hint: "still on hand in fresh batches", color: "text-foreground", icon: <Package size={15} /> },
               { label: "Products involved", value: new Set(newlyStocked.map(r => r.product.id)).size.toLocaleString(), hint: "distinct products restocked", color: "text-foreground", icon: <Package size={15} /> },
             ].map(c => (
@@ -692,7 +771,7 @@ const StockAlertsPage = memo(function StockAlertsPage({
             filteredNewlyStocked.length,
             newlyStocked.length,
             newlyStocked.length === 0 ? "No newly stocked batches" : "No matching batches",
-            newlyStocked.length === 0 ? `No batches were received in the last ${NEW_STOCK_WINDOW_DAYS} days.` : "Try another search.",
+            newlyStocked.length === 0 ? `No batches were received in the last ${expirySettings.newStockWindowDays} days.` : "Try another search.",
             newlyStocked.length === 0,
             ["Product", "Category", "Qty", "Received", "Expiry", "Age"],
             filteredNewlyStocked.map(row => (
@@ -721,7 +800,7 @@ const StockAlertsPage = memo(function StockAlertsPage({
         <>
           <div className="flex-shrink-0 grid grid-cols-1 sm:grid-cols-3 gap-4">
             {[
-              { label: "Old batches", value: oldStock.length.toLocaleString(), hint: `received more than ${NEW_STOCK_WINDOW_DAYS} days ago, still sellable`, color: "text-foreground", icon: <Archive size={15} /> },
+              { label: "Old batches", value: oldStock.length.toLocaleString(), hint: `received more than ${expirySettings.newStockWindowDays} days ago, still sellable`, color: "text-foreground", icon: <Archive size={15} /> },
               { label: "Units aging", value: oldStock.reduce((s, r) => s + r.qty, 0).toLocaleString(), hint: "units held in older batches", color: "text-foreground", icon: <Package size={15} /> },
               { label: "Near expiry", value: oldStockNearExpiry.length.toLocaleString(), hint: "old batches within 90 days of expiry", color: "text-amber-600 dark:text-amber-400", icon: <Calendar size={15} /> },
             ].map(c => (
